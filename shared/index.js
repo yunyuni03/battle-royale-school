@@ -130,13 +130,19 @@ export function inSwing(p, aim, weapon, target, targetRadius, slack = 0) {
   return Math.abs(diff) <= (weapon.arc / 2) * Math.PI / 180 + slack * 0.3;
 }
 
-/** 자동 조준: 사거리 근처의 가장 가까운 대상 쪽을 본다 (없으면 facing 그대로) */
-export function autoAim(p, facing, weapon, targets) {
+/** 자동 조준 대상: 사거리 근처의 가장 가까운 대상 (없으면 null) */
+export function autoTarget(p, weapon, targets) {
   let best = null, bestD = weapon.range + 1.2;
   for (const t of targets) {
     const d = Math.hypot(t.x - p.x, t.z - p.z);
     if (d < bestD) { best = t; bestD = d; }
   }
+  return best;
+}
+
+/** 자동 조준: 가장 가까운 대상 쪽을 본다 (없으면 facing 그대로) */
+export function autoAim(p, facing, weapon, targets) {
+  const best = autoTarget(p, weapon, targets);
   return best ? Math.atan2(best.x - p.x, best.z - p.z) : facing;
 }
 

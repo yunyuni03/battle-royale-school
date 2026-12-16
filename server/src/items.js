@@ -1,4 +1,4 @@
-// 땅에 놓인 아이템: 무기와 방어구를 놓고, 줍고, 오래된 드랍은 치운다
+// 땅에 놓인 아이템: 무기와 방어구를 놓고, 줍고, 오래된 드랍은 치운다. 무기 칸(2개) 바꾸기도 여기서
 import { WEAPON_SPAWNS, ARMOR_SPAWNS, ARMOR, isArmor, weaponOf, findPickup, collideCircle } from '@brs/shared';
 import { Item } from './state.js';
 
@@ -27,18 +27,18 @@ export function createItems(room) {
     expireAt.delete(id);
   }
 
-  /** 들고 있던 무기를 발밑에 내려놓는다 (남은 탄 수 그대로) */
-  function dropHeld(p, x = p.x, z = p.z) {
-    if (!p.weapon) return;
-    add(p.weapon, x, z, p.ammo);
-    p.weapon = ''; p.ammo = 0;
+  /** 두 칸의 무기를 모두 발밑에 내려놓는다 (쓰러지거나 나갈 때) */
+  function dropAll(p) {
+    if (p.weapon) add(p.weapon, p.x, p.z, p.ammo);
+    if (p.other) add(p.other, p.x + 0.6, p.z, p.otherAmmo);
+    p.weapon = ''; p.ammo = 0; p.other = ''; p.otherAmmo = 0;
   }
 
   /**
    * 가장 가까운 아이템을 줍는다.
    * - 방어구: 그 부위를 입는다 (이미 입은 부위는 못 주움)
-   * - 같은 투척단검: 개수가 늘어난다
-   * - 다른 무기: 바꿔 들고 원래 무기는 그 자리에 내려놓는다
+   * - 투척단검: 단검이 든 칸이 있으면 그 칸에 개수가 쌓인다
+   * - 다른 무기: 빈 칸에 넣는다. 두 칸이 다 차 있으면 지금 든 무기를 그 자리에 내려놓고 바꾼다
    */
   function pickup(id) {
     const p = room.state.players.get(id);
@@ -50,10 +50,23 @@ export function createItems(room) {
     remove(itemId);
     if (isArmor(kind)) { p.armor |= ARMOR[kind].bit; return; }
     const w = weaponOf(kind);
-    if (kind === p.weapon && w.maxAmmo) { p.ammo = Math.min(w.maxAmmo, p.ammo + Math.max(1, ammo)); return; }
-    if (p.weapon) add(p.weapon, x, z, p.ammo);
-    p.weapon = kind;
-    p.ammo = ammo;
+    const n = Math.max(1, ammo);
+    if (w.maxAmmo && p.weapon === kind) { p.ammo = Math.min(w.maxAmmo, p.ammo + n); return; }
+    if (w.maxAmmo && p.other === kind) { p.otherAmmo = Math.min(w.maxAmmo, p.otherAmmo + n); return; }
+    if (!p.weapon) { p.weapon = kind; p.ammo = ammo; return; }
+    if (!p.other) { p.other = kind; p.otherAmmo = ammo; return; }
+    add(p.weapon, x, z, p.ammo);
+    p.weapon = kind; p.ammo = ammo;
+  }
+
+  /** 1번/2번 칸으로 바꿔 든다 (n: 0 또는 1) */
+  function selectSlot(id, n) {
+    const p = room.state.players.get(id);
+    n = Number(n);
+    if (!p || p.hp <= 0 || (n !== 0 && n !== 1) || n === p.slot) return;
+    [p.weapon, p.other] = [p.other, p.weapon];
+    [p.ammo, p.otherAmmo] = [p.otherAmmo, p.ammo];
+    p.slot = n;
   }
 
   function tick() {
@@ -65,5 +78,5 @@ export function createItems(room) {
     for (const s of ARMOR_SPAWNS) add(s.kind, s.x, s.z);
   }
 
-  return { add, remove, dropHeld, pickup, tick, spawnAll, DROP_LIFETIME };
+  return { add, remove, dropAll, pickup, selectSlot, tick, spawnAll, DROP_LIFETIME };
 }

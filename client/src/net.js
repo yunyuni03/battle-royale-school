@@ -46,6 +46,8 @@ export async function connect(name, handlers) {
   });
   cb.onAdd('shots', (shot, id) => handlers.onShotAdd?.(id, shot));
   cb.onRemove('shots', (_shot, id) => handlers.onShotRemove?.(id));
+  cb.onAdd('fires', (fire, id) => handlers.onFireAdd?.(id, fire));
+  cb.onRemove('fires', (_fire, id) => handlers.onFireRemove?.(id));
   cb.listen('zoneTime', t => { zone.time = t; zone.at = performance.now(); });
 
   room.onStateChange(state => {
@@ -68,7 +70,10 @@ export async function connect(name, handlers) {
     /** 서버에 있는 내 플레이어 (체력, 무기 등) */
     get self() { return room.state.players.get(room.sessionId); },
     interact() { room.send('interact'); },
-    attack(aim) { room.send('attack', { aim }); },
+    /** 공격. dist: 불덩이가 떨어질 거리 (조준한 대상까지) */
+    attack(aim, dist) { room.send('attack', { aim, dist }); },
+    /** 1번/2번 무기 칸으로 바꿔 들기 (0 또는 1) */
+    selectSlot(n) { room.send('slot', { n }); },
     /** 고정 틱마다 호출: 내 캐릭터를 미리 움직이고 입력을 서버로 보낸다 */
     sendInput(input) {
       if (!me.pred) return;

@@ -1,5 +1,5 @@
 // 게임 방: 접속/퇴장, 메시지 받기, 매 틱 진행 순서를 정한다.
-// 실제 규칙은 기능별 파일에 있다: items.js(줍기/드랍), combat.js(공격/탄/피해), mobs/(몹)
+// 실제 규칙은 기능별 파일에 있다: items.js(줍기/드랍/무기 칸), combat.js(공격/탄/피해), fire.js(불 장판), mobs/(몹)
 import { Room } from '@colyseus/core';
 import {
   MAX_PLAYERS, TICK_DT, ZONE_CYCLE, SHIRT_COLORS,
@@ -10,6 +10,7 @@ import { BattleState, Player } from './state.js';
 import { createItems } from './items.js';
 import { createCombat } from './combat.js';
 import { createMobs } from './mobs/index.js';
+import { createFire } from './fire.js';
 
 const MAX_QUEUE = 8;          // 밀린 입력은 이만큼만 보관
 const MAX_STEPS_PER_TICK = 2; // 한 틱에 처리할 입력 수 (스피드핵 방지)
@@ -31,6 +32,7 @@ export class BattleRoom extends Room {
     this.items = createItems(this);
     this.combat = createCombat(this);
     this.mobs = createMobs(this);
+    this.fire = createFire(this);
     this.items.spawnAll();
     this.mobs.spawnAll();
 
@@ -41,6 +43,7 @@ export class BattleRoom extends Room {
       if (q.length > MAX_QUEUE) q.splice(0, q.length - MAX_QUEUE);
     });
     this.onMessage('interact', client => this.items.pickup(client.sessionId));
+    this.onMessage('slot', (client, raw) => this.items.selectSlot(client.sessionId, raw?.n));
     this.onMessage('attack', (client, raw) => this.combat.attack(client.sessionId, raw));
 
     this.setSimulationInterval(() => this.tick(), TICK_DT * 1000);
@@ -54,6 +57,7 @@ export class BattleRoom extends Room {
     const sp = spawnPoint(this.spawnCount++);
     p.x = sp.x; p.z = sp.z; p.vx = 0; p.vz = 0; p.facing = 0; p.seq = 0;
     p.hp = PLAYER_HP; p.weapon = ''; p.atk = 0; p.aim = 0; p.ammo = 0; p.armor = 0;
+    p.slot = 0; p.other = ''; p.otherAmmo = 0;
     this.state.players.set(client.sessionId, p);
     this.inputs.set(client.sessionId, []);
     this.extra.set(client.sessionId, { nextAttack: 0, lastHurt: -99, respawnAt: 0 });
@@ -62,7 +66,8 @@ export class BattleRoom extends Room {
 
   onLeave(client) {
     const p = this.state.players.get(client.sessionId);
-    if (p) this.items.dropHeld(p); // 들고 있던 무기는 그 자리에 떨어진다
+    if (p) this.items.dropAll(p); // 들고 있던 무기는 그 자리에 떨어진다
+    this.fire.forget(client.sessionId);
     this.state.players.delete(client.sessionId);
     this.inputs.delete(client.sessionId);
     this.extra.delete(client.sessionId);
@@ -82,6 +87,7 @@ export class BattleRoom extends Room {
     for (const [id, p] of this.state.players) this.stepPlayer(id, p);
     this.mobs.tick();
     this.combat.stepShots(TICK_DT);
+    this.fire.tick();
     this.items.tick();
   }
 
