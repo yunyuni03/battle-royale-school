@@ -241,6 +241,7 @@ export class BattleRoom extends Room {
   // ---------- 매 틱 ----------
   tick() {
     this.now += TICK_DT;
+    this.state.time = Math.round(this.now * 1000);
 
     // 자기장: 60초마다 처음부터 다시 줄어드는 데모
     let zt = this.state.zoneTime - TICK_DT;

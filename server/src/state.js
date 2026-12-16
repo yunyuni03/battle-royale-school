@@ -39,4 +39,5 @@ export const BattleState = schema({
   items: t.map(Item),
   wolves: t.map(Wolf),
   zoneTime: t.float32(),
+  time: t.float64(), // 서버 시뮬레이션 시각(ms). 다른 플레이어/늑대 보간의 기준 시계
 }, 'BattleState');

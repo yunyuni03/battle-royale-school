@@ -125,8 +125,8 @@ function frame(now) {
 
   let focus = camFocus;
   if (net?.me.pred && myChar) {
-    const p = net.myRenderPos(dt);
-    const sp = Math.hypot(net.me.pred.vx, net.me.pred.vz);
+    // 틱 사이를 이어 그려서 모니터 주사율(60/144Hz...)대로 부드럽게 움직인다
+    const p = net.myRenderPos(dt, acc / TICK_DT);
     const self = net.self;
     focus = p;
     if (self) {
@@ -136,14 +136,14 @@ function frame(now) {
       if (self.hp > 0 && input.attacking() && now >= nextSwing) {
         const w = weaponOf(self.weapon);
         nextSwing = now + w.cooldown * 1000;
-        const aim = autoAim(p, net.me.pred.facing, w, wolfPos.values());
+        const aim = autoAim(p, p.facing, w, wolfPos.values());
         myChar.swing(aim, self.weapon);
         net.attack(aim);
       }
       const near = self.hp > 0 ? findPickup(p, items)?.[1] : null;
       updateHud(self, near);
     }
-    myChar.update(p.x, p.z, net.me.pred.facing, sp, dt);
+    myChar.update(p.x, p.z, p.facing, p.speed, dt);
 
     const zt = net.zoneTime();
     world.zone.setRadius(zoneRadius(zt));
