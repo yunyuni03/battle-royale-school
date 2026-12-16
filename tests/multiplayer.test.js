@@ -55,3 +55,72 @@ test('벽과 장애물을 통과하지 못한다', () => {
     assert.ok(!inside);
   }
 });
+
+test('무기를 줍고 늑대를 물리친다', async () => {
+  const { matchMaker } = await import('@colyseus/core');
+  const { WEAPONS, WOLF, WEAPON_SPAWNS } = await import('@brs/shared');
+  const port = 3990 + Math.floor(Math.random() * 9);
+  const server = await startServer(port);
+  try {
+    const a = await new Client(`http://localhost:${port}`).joinOrCreate(ROOM_NAME, { name: '검객' });
+    const room = matchMaker.getLocalRoomById(a.roomId);
+    assert.ok(await until(() => a.state.items?.size === WEAPON_SPAWNS.length), '무기가 맵에 놓여 있어야 함');
+    assert.ok(a.state.wolves.size > 0, '늑대가 있어야 함');
+
+    // 롱소드 옆으로 순간이동시킨 뒤 줍기
+    const [swordId, sword] = [...room.state.items].find(([, it]) => it.kind === 'longsword');
+    const p = room.state.players.get(a.sessionId);
+    p.x = sword.x + 0.8; p.z = sword.z;
+    a.send('interact');
+    assert.ok(await until(() => a.state.players.get(a.sessionId).weapon === 'longsword'), '롱소드를 들어야 함');
+    assert.ok(!a.state.items.has(swordId), '주운 무기는 땅에서 사라져야 함');
+
+    // 늑대 하나를 바로 앞에 두고 공격
+    const [wid, w] = [...room.state.wolves][0];
+    room.wolfAi.get(wid).stunUntil = 1e9; // 테스트 중에는 가만히
+    w.x = p.x; w.z = p.z + 1.6;
+    const hits = Math.ceil(WOLF.hp / WEAPONS.longsword.damage);
+    for (let i = 0; i < hits; i++) {
+      a.send('attack', { aim: 0 }); // +z 방향
+      await wait(WEAPONS.longsword.cooldown * 1000 + 30);
+    }
+    assert.ok(await until(() => a.state.wolves.get(wid).mode === 2), '늑대가 쓰러져야 함');
+
+    // 쿨다운보다 빠르게 연타해도 한 번만 들어간다
+    const [wid2, w2] = [...room.state.wolves][1];
+    room.wolfAi.get(wid2).stunUntil = 1e9;
+    w2.x = p.x; w2.z = p.z - 1.6;
+    for (let i = 0; i < 5; i++) a.send('attack', { aim: Math.PI });
+    await wait(150);
+    assert.equal(room.state.wolves.get(wid2).hp, WOLF.hp - WEAPONS.longsword.damage, '연타 방지');
+
+    // 다른 무기를 주우면 원래 들던 무기는 바닥에 내려놓는다
+    const [, club] = [...room.state.items].find(([, it]) => it.kind === 'club');
+    p.x = club.x + 0.5; p.z = club.z;
+    a.send('interact');
+    assert.ok(await until(() => a.state.players.get(a.sessionId).weapon === 'club'));
+    assert.ok([...a.state.items.values()].some(it => it.kind === 'longsword' && Math.hypot(it.x - p.x, it.z - p.z) < 2), '롱소드가 바닥에 떨어져야 함');
+    await a.leave();
+  } finally {
+    await server.gracefullyShutdown(false);
+  }
+});
+
+test('늑대는 가까이 오면 쫓아와서 문다', async () => {
+  const { matchMaker } = await import('@colyseus/core');
+  const { PLAYER_HP } = await import('@brs/shared');
+  const port = 3800 + Math.floor(Math.random() * 90);
+  const server = await startServer(port);
+  try {
+    const a = await new Client(`http://localhost:${port}`).joinOrCreate(ROOM_NAME, { name: '미끼' });
+    const room = matchMaker.getLocalRoomById(a.roomId);
+    const [wid, w] = [...room.state.wolves][0];
+    const p = room.state.players.get(a.sessionId);
+    p.x = w.x + 4; p.z = w.z;
+    assert.ok(await until(() => room.state.wolves.get(wid).mode === 1), '쫓아오기 시작해야 함');
+    assert.ok(await until(() => a.state.players.get(a.sessionId).hp < PLAYER_HP, 4000), '물려서 체력이 줄어야 함');
+    await a.leave();
+  } finally {
+    await server.gracefullyShutdown(false);
+  }
+});

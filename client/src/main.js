@@ -1,5 +1,5 @@
-import { TICK_DT, zoneRadius } from '@brs/shared';
-import { createWorld, createCharacter } from './world.js';
+import { TICK_DT, zoneRadius, PLAYER_HP, RESPAWN_TIME, WEAPONS, weaponOf, findPickup, autoAim } from '@brs/shared';
+import { createWorld, createCharacter, createItemView, createWolf, createPopups } from './world.js';
 import { createInput } from './input.js';
 import { connect } from './net.js';
 
@@ -17,13 +17,16 @@ const view = {
   },
   zoom(d) { this.dist = Math.max(10, Math.min(34, this.dist + d)); },
 };
-const input = createInput(canvas, view);
+const input = createInput(canvas, view, { onInteract: () => net?.self?.hp > 0 && net.interact() });
 const camFocus = { x: 0, z: 6 };
 
 // ---------- 접속 ----------
 let net = null;
 let myChar = null;
 const chars = new Map(); // 다른 플레이어 캐릭터
+const items = new Map(); // 땅에 떨어진 무기
+const wolfViews = new Map();
+const popups = createPopups(scene);
 
 const nameInput = $('name');
 nameInput.value = localStorage.getItem('brs:name') || '';
@@ -43,6 +46,9 @@ $('join').addEventListener('submit', async e => {
       },
       onJoin(id, p) { chars.set(id, createCharacter(scene, { name: p.name, color: p.color, isMe: false })); },
       onLeave(id) { chars.get(id)?.dispose(); chars.delete(id); },
+      onItemAdd(id, it) { items.set(id, Object.assign(createItemView(scene, it.kind, it.x, it.z), { x: it.x, z: it.z })); },
+      onItemRemove(id) { items.get(id)?.dispose(); items.delete(id); },
+      onWolfAdd(id) { wolfViews.set(id, createWolf(scene)); },
       onCount(n) { $('online').textContent = `접속 ${n}명`; },
       onDisconnect() {
         document.body.classList.remove('playing');
@@ -51,8 +57,7 @@ $('join').addEventListener('submit', async e => {
         status.className = 'err'; status.textContent = '서버와 연결이 끊어졌어요. 다시 입장해 주세요.';
         go.disabled = false;
         myChar?.dispose(); myChar = null;
-        for (const c of chars.values()) c.dispose();
-        chars.clear();
+        for (const m of [chars, items, wolfViews]) { for (const v of m.values()) v.dispose(); m.clear(); }
         net = null;
         $('online').textContent = '연결 끊김';
       },
@@ -72,6 +77,33 @@ $('join').addEventListener('submit', async e => {
 // ---------- 루프 ----------
 let last = performance.now();
 let acc = 0;
+let nextSwing = 0;   // 내 공격 쿨다운 (화면에서 먼저 확인)
+let lastHp = PLAYER_HP;
+let deadAt = 0;
+let hurtTimer = 0;
+const wolfPos = new Map(); // 이번 프레임에 그린 늑대 위치 (자동 조준용)
+
+function updateHud(me, near) {
+  const hp = me.hp;
+  $('hpfill').style.width = `${(hp / PLAYER_HP) * 100}%`;
+  $('hptext').textContent = hp;
+  $('hpbar').classList.toggle('low', hp <= 30);
+  $('weapon').textContent = weaponOf(me.weapon).name;
+  const label = near ? `${WEAPONS[near.kind].name}${me.weapon ? '로 바꾸기' : ' 줍기'}` : '';
+  $('promptname').textContent = label;
+  $('prompt').classList.toggle('on', !!near);
+  $('grab').classList.toggle('on', !!near);
+  $('grab').textContent = label;
+
+  if (hp < lastHp && hp > 0) { $('hurt').classList.add('on'); hurtTimer = 0.12; }
+  if (hp <= 0 && lastHp > 0) deadAt = performance.now();
+  lastHp = hp;
+  $('dead').classList.toggle('on', hp <= 0);
+  if (hp <= 0) {
+    const left = Math.max(1, Math.ceil(RESPAWN_TIME - (performance.now() - deadAt) / 1000));
+    $('deadtime').textContent = `${left}초 뒤 다시 일어나요`;
+  }
+}
 
 function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.1);
@@ -81,8 +113,11 @@ function frame(now) {
   if (net?.me.pred) {
     acc += dt;
     let steps = 0;
+    const alive = net.self?.hp > 0;
     while (acc >= TICK_DT && steps < 4) {
-      net.sendInput(input.sample(view.yaw));
+      const i = input.sample(view.yaw);
+      if (!alive) { i.x = 0; i.z = 0; i.m = 0; } // 쓰러져 있으면 제자리
+      net.sendInput(i);
       acc -= TICK_DT; steps++;
     }
     if (steps === 4) acc = 0;
@@ -92,8 +127,23 @@ function frame(now) {
   if (net?.me.pred && myChar) {
     const p = net.myRenderPos(dt);
     const sp = Math.hypot(net.me.pred.vx, net.me.pred.vz);
-    myChar.update(p.x, p.z, net.me.pred.facing, sp, dt);
+    const self = net.self;
     focus = p;
+    if (self) {
+      myChar.setWeapon(self.weapon);
+      myChar.setDead(self.hp <= 0);
+      // 공격: 버튼을 누르고 있으면 쿨다운마다 휘두른다
+      if (self.hp > 0 && input.attacking() && now >= nextSwing) {
+        const w = weaponOf(self.weapon);
+        nextSwing = now + w.cooldown * 1000;
+        const aim = autoAim(p, net.me.pred.facing, w, wolfPos.values());
+        myChar.swing(aim, self.weapon);
+        net.attack(aim);
+      }
+      const near = self.hp > 0 ? findPickup(p, items)?.[1] : null;
+      updateHud(self, near);
+    }
+    myChar.update(p.x, p.z, net.me.pred.facing, sp, dt);
 
     const zt = net.zoneTime();
     world.zone.setRadius(zoneRadius(zt));
@@ -111,9 +161,30 @@ function frame(now) {
     for (const [id, o] of net.others) {
       const c = chars.get(id);
       const s = c && net.sampleOther(o);
-      if (s) c.update(s.x, s.z, s.facing, s.speed, dt);
+      if (!s) continue;
+      const pl = o.player;
+      c.setWeapon(pl.weapon);
+      c.setDead(pl.hp <= 0);
+      if (c.lastAtk !== pl.atk) {
+        if (c.lastAtk >= 0) c.swing(pl.aim, pl.weapon);
+        c.lastAtk = pl.atk;
+      }
+      c.update(s.x, s.z, s.facing, s.speed, dt);
+    }
+    wolfPos.clear();
+    for (const [id, o] of net.wolves) {
+      const v = wolfViews.get(id);
+      const s = v && net.sampleOther(o);
+      if (!s) continue;
+      const dmg = v.update(o.player, s, dt);
+      if (dmg) popups.spawn(s.x, 2.1, s.z, String(dmg), o.player.hp <= 0 ? '#ffd23a' : '#fff');
+      if (o.player.mode !== 2) wolfPos.set(id, s);
     }
   }
+  const t = now / 1000;
+  for (const it of items.values()) it.update(t);
+  popups.update(dt);
+  if (hurtTimer > 0 && (hurtTimer -= dt) <= 0) $('hurt').classList.remove('on');
 
   // 카메라 따라가기
   const k = 1 - Math.exp(-dt * 10);
@@ -135,4 +206,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // 개발 중 확인용
-window.__game = { get net() { return net; }, view };
+window.__game = { get net() { return net; }, view, items, wolfViews };
