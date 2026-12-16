@@ -4,7 +4,7 @@ import { ARMOR, isArmor } from '@brs/shared';
 import { box, cyl, put, mat, disposeTree } from './parts.js';
 
 const STEEL = 0xcfd7de, DARK = 0x1d1d24;
-const GEM = new THREE.MeshBasicMaterial({ color: 0x9b7bff }); // 완드 끝 보석 (빛나서 그림자 영향 없음)
+const GEM = new THREE.MeshBasicMaterial({ color: 0xff6a1a }); // 화염 완드 끝 불 보석 (빛나서 그림자 영향 없음)
 
 /** 무기 모양 (손잡이가 원점, 칼날/총구가 +y 방향) */
 export function createWeaponMesh(kind) {
@@ -63,9 +63,9 @@ export function createWeaponMesh(kind) {
       break;
     }
     case 'wand': {
-      // 가는 나무 지팡이 끝에 빛나는 보석
-      add(cyl(0.04, 0.03, 0.9, 0x5e3d22, 6), 0, 0.35, 0);
-      add(box(0.1, 0.06, 0.1, 0xd4a52a), 0, 0.8, 0);
+      // 화염 완드: 그을린 지팡이 끝에 불꽃 모양 보석
+      add(cyl(0.04, 0.03, 0.9, 0x3a2418, 6), 0, 0.35, 0);
+      add(box(0.12, 0.06, 0.12, 0xb8321a), 0, 0.8, 0);
       const gem = add(new THREE.Mesh(new THREE.OctahedronGeometry(0.11), GEM), 0, 0.92, 0);
       gem.userData.glow = true;
       break;
@@ -168,7 +168,7 @@ export function createWornArmor({ head, torso, legL, legR }) {
 // ---------- 땅에 떨어진 아이템 ----------
 const ITEM_GLOW = {
   katana: 0xff5b5b, longsword: 0x58b4ff, club: 0xffb547, machete: 0x7bd66b, pan: 0xb0b6bd, dagger: 0xffffff,
-  shotgun: 0xff8a3d, wand: 0x9b7bff, claw: 0xc0392b, chainsickle: 0x6b2a5e,
+  shotgun: 0xff8a3d, wand: 0xff6a1a, claw: 0xc0392b, chainsickle: 0x6b2a5e,
 };
 const ARMOR_GLOW = 0xffd23a;
 

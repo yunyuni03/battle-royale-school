@@ -36,8 +36,15 @@ body{font:16px/1.4 "Noto Sans KR",system-ui,sans-serif;color:#1d2b36}
 #hpfill{position:absolute;inset:0;width:100%;background:linear-gradient(#4cd06a,#2fa84d);border-radius:9px;transition:width .15s}
 #hpbar.low #hpfill{background:linear-gradient(#ff6b5b,#e8463a)}
 #hptext{position:relative;display:block;text-align:center;font:700 12px/18px "Noto Sans KR",sans-serif;color:#1d2b36}
-#weapon{font-weight:700;font-size:14px}
-#weapon::before{content:'🗡 ';filter:grayscale(1)}
+#slots{display:grid;gap:3px}
+#slots>div{font-weight:700;font-size:13px;padding:2px 8px;border-radius:8px;background:#eef2f5;color:#8796a2;white-space:nowrap}
+#slots>div b{display:inline-block;min-width:16px;margin-right:6px;border-radius:4px;background:#b3bec7;color:#fff;text-align:center;font:700 11px/16px system-ui}
+#slots>div.on{background:#1d2b36;color:#fff}
+#slots>div.on b{background:#e8463a}
+#slotbtns{position:fixed;right:26px;bottom:200px;display:none;gap:8px}
+#slotbtns button{width:46px;height:46px;border-radius:12px;border:0;background:rgba(255,255,255,.9);color:#1d2b36;font:700 18px system-ui;box-shadow:0 3px 0 rgba(0,0,0,.2);touch-action:none}
+#slotbtns button.on{background:#1d2b36;color:#fff}
+.touch #slotbtns{display:flex}
 #prompt{position:fixed;bottom:64px;left:50%;transform:translateX(-50%);font-weight:700;pointer-events:none;white-space:nowrap;display:none}
 #prompt kbd{display:inline-block;background:#e8463a;color:#fff;border-radius:5px;padding:0 7px;font:700 13px/20px system-ui}
 #prompt.on{display:block}
@@ -55,7 +62,7 @@ body{font:16px/1.4 "Noto Sans KR",system-ui,sans-serif;color:#1d2b36}
 #dead b{display:block;font:400 44px "Black Han Sans",sans-serif}
 #dead span{font-weight:700}
 #dead.on{display:block}
-body:not(.playing) #help,body:not(.playing) #lockhint,body:not(.playing) #dash,body:not(.playing) #atk,body:not(.playing) #grab,body:not(.playing) #prompt,body:not(.playing) #vitals{visibility:hidden}
+body:not(.playing) #help,body:not(.playing) #lockhint,body:not(.playing) #dash,body:not(.playing) #atk,body:not(.playing) #grab,body:not(.playing) #prompt,body:not(.playing) #slotbtns,body:not(.playing) #vitals{visibility:hidden}
 #armor{display:flex;gap:4px}
 #armor i{font:700 11px/18px "Noto Sans KR",sans-serif;font-style:normal;padding:0 6px;border-radius:6px;background:#eef2f5;color:#b3bec7}
 #armor i.on{background:#8fb4d9;color:#fff}

@@ -1,7 +1,7 @@
 // 조작: 키보드(WASD/방향키/Shift), 마우스 시선, 모바일 가상 조이스틱 + 오른손 시선 드래그
 const $ = id => document.getElementById(id);
 
-export function createInput(canvas, view, { onInteract } = {}) {
+export function createInput(canvas, view, { onInteract, onSlot } = {}) {
   const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
   if (isTouch) {
     document.body.classList.add('touch');
@@ -14,6 +14,8 @@ export function createInput(canvas, view, { onInteract } = {}) {
   addEventListener('keydown', e => {
     if (!active()) return;
     if (e.code === 'KeyE' && !e.repeat) onInteract?.();
+    if ((e.code === 'Digit1' || e.code === 'Numpad1') && !e.repeat) onSlot?.(0);
+    if ((e.code === 'Digit2' || e.code === 'Numpad2') && !e.repeat) onSlot?.(1);
     keys[e.code] = true;
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     hideHelp();
@@ -93,6 +95,8 @@ export function createInput(canvas, view, { onInteract } = {}) {
   atkBtn.addEventListener('pointerdown', e => { e.preventDefault(); atkHeld = true; atkBtn.classList.add('on'); hideHelp(); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) atkBtn.addEventListener(ev, () => { atkHeld = false; atkBtn.classList.remove('on'); });
   $('grab').addEventListener('pointerdown', e => { e.preventDefault(); onInteract?.(); });
+  // 휴대폰: 무기 칸 버튼
+  for (const n of [0, 1]) $(`slotbtn${n}`).addEventListener('pointerdown', e => { e.preventDefault(); onSlot?.(n); });
 
   let helpShown = true;
   function hideHelp() {

@@ -26,12 +26,12 @@ export const MOBS = {
     claw: { range: 1.7, damage: 8, cooldown: 1.1, combo: 2, comboGap: 0.22 },
     lunge: { min: 3, max: 7, speed: 17, time: 0.3, cooldown: 4 },
   },
-  // 2단계: 거리를 벌리며 마법탄을 쏘고, 가까이 붙으면 순간이동한다
+  // 2단계: 거리를 벌리며 불덩이를 던져 불 장판을 깔고, 가까이 붙으면 순간이동한다
   mage: {
-    name: '마법사', tier: 2, radius: 0.5, hp: 120, walk: 1.8, run: 4.6,
+    name: '불의 마법사', tier: 2, radius: 0.5, hp: 120, walk: 1.8, run: 4.6,
     aggro: 12, leash: 20, roam: 6, respawn: 45, drop: 'wand',
     keepDist: 8,
-    bolt: { range: 15, damage: 14, cooldown: 1.8, windup: 0.45, speed: 12 },
+    fireball: { range: 13, cooldown: 3.2, windup: 0.6, speed: 12, fire: 'mageFire' },
     blink: { near: 3.5, dist: 7, cooldown: 6 },
   },
   // 3단계: 반투명한 사신. 멀리서 사슬낫을 던져 끌어당기고, 가까이서는 크게 벤다

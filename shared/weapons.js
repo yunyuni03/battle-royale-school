@@ -5,6 +5,7 @@
 //       knockback 밀어내는 힘 (음수면 끌어당김), stun 맞은 몹이 멈칫하는 시간(초)
 // 원거리(shot 이 있음): range 탄이 날아가는 최대 거리, shot.count 한 번에 나가는 탄 수,
 //       shot.spread 퍼지는 각도(도), shot.speed 탄 속도, shot.falloff 멀어질수록 줄어드는 피해 비율
+// fire: 탄이 떨어진 자리에 까는 불 장판 종류 (FIRE_ZONES)
 // ammo: 주웠을 때 탄 수 (없으면 무제한). 다 쓰면 맨손이 된다
 // tier: 'floor' 바닥에서 줍는 일상 물건, 'mob' 몹이 떨어뜨리는 무기
 export const WEAPONS = {
@@ -22,11 +23,23 @@ export const WEAPONS = {
   // 몹이 떨어뜨리는 무기
   shotgun:   { name: '엽총', tier: 'mob', damage: 13, range: 9, cooldown: 0.95, knockback: 0.9, ammo: 5,
                shot: { count: 5, spread: 26, speed: 26, radius: 0.2, falloff: 0.6 } },
-  wand:      { name: '완드', tier: 'mob', damage: 20, range: 15, cooldown: 0.55, knockback: 0.4,
-               shot: { count: 1, spread: 0, speed: 17, radius: 0.35 } },
+  // 화염 완드: 불덩이가 날아가 떨어진 자리에 불 장판(fire)을 깐다. 직접 맞히는 피해는 없음
+  wand:      { name: '화염 완드', tier: 'mob', damage: 0, range: 12, cooldown: 2, knockback: 0,
+               shot: { count: 1, spread: 0, speed: 14, radius: 0.35 }, fire: 'playerFire' },
   claw:      { name: '클로', tier: 'mob', damage: 15, range: 1.9, arc: 120, cooldown: 0.22, knockback: 0.3 },
   chainsickle: { name: '처형의 사슬낫', tier: 'mob', damage: 45, range: 4.6, arc: 60, cooldown: 0.95, knockback: -1.2 },
 };
+// ---------- 불 장판 ----------
+// 사이오닉 스톰처럼: 장판 안에 있으면 tick 초마다 damage 피해. 여러 장판이 겹쳐도 한 번만 들어가고,
+// 밖으로 나가면 멈춘다. hurts: 'mob' 이면 몹만, 'player' 면 플레이어만 다친다
+export const FIRE_ZONES = {
+  playerFire: { radius: 2.5, duration: 3, tick: 0.5, damage: 6, hurts: 'mob' },    // 내 화염 완드
+  mageFire:   { radius: 2.5, duration: 3, tick: 0.5, damage: 6, hurts: 'player' }, // 불의 마법사
+};
+
+// ---------- 무기 슬롯 ----------
+export const WEAPON_SLOTS = 2;
+
 export const weaponOf = kind => WEAPONS[kind] || WEAPONS.fist;
 export const isRanged = kind => !!WEAPONS[kind]?.shot;
 

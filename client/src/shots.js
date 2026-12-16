@@ -10,6 +10,17 @@ const glowBall = (color, r) => {
   return new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), glowMats.get(color));
 };
 
+/** 불덩이: 밝은 속 + 겉불꽃 */
+function fireball(color) {
+  const g = new THREE.Group();
+  const key = `fire${color}`;
+  if (!glowMats.has(key)) glowMats.set(key, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, depthWrite: false }));
+  const outer = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), glowMats.get(key));
+  g.add(glowBall(0xfff1a0, 0.22), outer);
+  g.userData.flicker = outer;
+  return g;
+}
+
 /** 탄 종류별 모양 */
 function shotMesh(kind) {
   if (kind === 'dagger') {
@@ -19,8 +30,8 @@ function shotMesh(kind) {
     g.userData.spin = spin;
     return g;
   }
-  if (kind === 'wand') return glowBall(0x9b7bff, 0.28);       // 내 완드 마법탄
-  if (kind === 'darkbolt') return glowBall(0x6a1b9a, 0.33);   // 마법사 마법탄
+  if (kind === 'wand') return fireball(0xffa31a);     // 내 화염 완드 불덩이
+  if (kind === 'fireball') return fireball(0xff4b1a); // 불의 마법사 불덩이
   return glowBall(0xffd23a, 0.16);                             // 엽총 탄 (내 것, 약탈자 것)
 }
 
@@ -47,6 +58,8 @@ export function createShots(scene) {
         mesh.position.set(shot.x + shot.vx * t, 1.2, shot.z + shot.vz * t);
         const spin = mesh.userData.spin;
         if (spin) spin.rotation.x += dt * 20; // 던진 단검은 빙글빙글
+        const fl = mesh.userData.flicker;
+        if (fl) fl.scale.setScalar(0.85 + Math.random() * 0.3); // 불덩이는 일렁임
       }
     },
     clear() { for (const id of [...views.keys()]) this.remove(id); },

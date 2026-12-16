@@ -28,7 +28,7 @@ export function createCombat(room) {
     p.atk = (p.atk + 1) % 256;
 
     if (weapon.shot) {
-      fire({ from: 'player', owner: id, kind: p.weapon, x: p.x, z: p.z, aim, weapon });
+      fire({ from: 'player', owner: id, kind: p.weapon, x: p.x, z: p.z, aim, weapon, dist: Number(raw?.dist) });
       if (weapon.ammo) {
         p.ammo = Math.max(0, p.ammo - 1);
         if (p.ammo === 0) p.weapon = ''; // 다 쓰면 맨손
@@ -45,9 +45,10 @@ export function createCombat(room) {
   // ---------- 날아가는 탄 ----------
   /**
    * 탄을 쏜다. from: 'player'(몹을 맞힘) 또는 'mob'(플레이어를 맞힘)
-   * weapon: { damage, range, knockback, shot: {count, spread, speed, radius, falloff} }
+   * weapon: { damage, range, knockback, shot: {count, spread, speed, radius, falloff}, fire }
+   * weapon.fire 가 있으면 탄이 떨어진 자리에 불 장판을 깐다. dist: 불덩이가 떨어질 거리 (없으면 사거리 끝)
    */
-  function fire({ from, owner, kind, x, z, aim, weapon, inaccuracy = 0 }) {
+  function fire({ from, owner, kind, x, z, aim, weapon, inaccuracy = 0, dist }) {
     const { count = 1, spread = 0, speed, radius = 0.25, falloff = 0 } = weapon.shot;
     const sp = spread * Math.PI / 180;
     for (let i = 0; i < count; i++) {
@@ -63,7 +64,8 @@ export function createCombat(room) {
       room.state.shots.set(sid, s);
       shotInfo.set(sid, {
         from, owner, radius, falloff, damage: weapon.damage, knockback: weapon.knockback ?? 0,
-        range: weapon.range, travelled: 0, x: s.x, z: s.z, vx: s.vx, vz: s.vz,
+        range: weapon.fire && dist > 0 ? Math.max(2, Math.min(weapon.range, dist - 0.6)) : weapon.range,
+        fire: weapon.fire, travelled: 0, x: s.x, z: s.z, vx: s.vx, vz: s.vz,
       });
     }
   }
@@ -75,6 +77,8 @@ export function createCombat(room) {
     // 던진 단검은 떨어진 자리에 다시 놓여서 주울 수 있다
     const kind = landed?.kind;
     if (kind === 'dagger' && info) room.items.add('dagger', landed.x, landed.z, 1);
+    // 불덩이는 떨어진 자리에 불 장판을 깐다
+    if (info?.fire && landed) room.fire.add(info.fire, landed.x, landed.z, info.from === 'player' ? info.owner : null);
   }
 
   function stepShots(dt) {
@@ -93,7 +97,7 @@ export function createCombat(room) {
           for (const [mid, m] of room.state.mobs) {
             if (m.mode === MOB_MODE.DEAD) continue;
             if (Math.hypot(m.x - info.x, m.z - info.z) > mobOf(m.kind).radius + info.radius) continue;
-            room.mobs.hurt(mid, dmg, { from: { x: info.x - info.vx, z: info.z - info.vz }, by: info.owner, knockback: info.knockback });
+            if (info.damage > 0) room.mobs.hurt(mid, dmg, { from: { x: info.x - info.vx, z: info.z - info.vz }, by: info.owner, knockback: info.knockback });
             removeShot(sid, { kind, x: m.x, z: m.z });
             done = true; break;
           }
@@ -101,13 +105,16 @@ export function createCombat(room) {
           for (const [pid, p] of room.state.players) {
             if (p.hp <= 0) continue;
             if (Math.hypot(p.x - info.x, p.z - info.z) > RADIUS + info.radius) continue;
-            hurtPlayer(pid, p, dmg);
-            removeShot(sid);
+            if (info.damage > 0) hurtPlayer(pid, p, dmg);
+            removeShot(sid, { kind, x: p.x, z: p.z });
             done = true; break;
           }
         }
         if (done) break;
-        if (insideSolid(info.x, info.z) || info.travelled >= info.range) {
+        if (info.travelled >= info.range) {
+          removeShot(sid, { kind, x: info.x, z: info.z });
+          done = true;
+        } else if (insideSolid(info.x, info.z)) {
           removeShot(sid, { kind, x: info.x - info.vx * dt / n, z: info.z - info.vz * dt / n });
           done = true;
         }
@@ -130,7 +137,7 @@ export function createCombat(room) {
     if (p.hp <= 0) {
       ex.respawnAt = room.now + RESPAWN_TIME;
       p.vx = 0; p.vz = 0;
-      room.items.dropHeld(p);
+      room.items.dropAll(p);
     }
   }
 

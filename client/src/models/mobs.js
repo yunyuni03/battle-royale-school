@@ -110,10 +110,10 @@ export function buildRaider(m) {
   return { body: h.body, barY: 3.0, scale: 1, eyes: h.eyes, walkScale: 1.6, animate: h.pose };
 }
 
-// ---------- 마법사 (2단계): 뾰족 모자, 긴 로브, 완드 ----------
+// ---------- 불의 마법사 (2단계): 붉은 뾰족 모자, 불꽃 무늬 로브, 화염 완드 ----------
 export function buildMage(m) {
-  const h = humanoid(m, { skin: 0xf0d2b0, shirt: 0x4a3b8f, pants: 0x4a3b8f, weapon: 'wand', eye: 0x9b7bff, glowEyes: true });
-  const robe = m(0x3a2d73), trim = m(0xd4a52a);
+  const h = humanoid(m, { skin: 0xf0d2b0, shirt: 0xa8321e, pants: 0xa8321e, weapon: 'wand', eye: 0xff9a1a, glowEyes: true });
+  const robe = m(0x7a1f14), trim = m(0xffa31a);
   const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.06, 10), robe);
   brim.position.y = 0.38; h.head.add(brim);
   const hat = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.95, 8), robe);
@@ -121,7 +121,8 @@ export function buildMage(m) {
   const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.7, 0.9, 8), robe);
   skirt.position.y = 0.45; skirt.castShadow = true; h.body.add(skirt);
   h.torso.add(part(0.92, 0.1, 0.57, trim, 0, -0.38, 0));
-  h.head.add(part(0.5, 0.35, 0.1, m(0xe8e2d4), 0, -0.38, 0.33));     // 흰 수염
+  skirt.add(part(1.2, 0.1, 1.2, trim, 0, -0.38, 0));                 // 로브 끝 불꽃색 띠
+  h.head.add(part(0.5, 0.35, 0.1, m(0x5a3a2a), 0, -0.38, 0.33));     // 그을린 수염
   return {
     body: h.body, barY: 3.4, scale: 1, eyes: h.eyes, walkScale: 1.6,
     animate(a) {

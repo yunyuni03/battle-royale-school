@@ -16,13 +16,13 @@
     <div class="pill" id="title">배틀로얄 고등학교<small id="online">연결 전</small></div>
     <div class="pill" id="vitals">
       <div id="hpbar"><i id="hpfill"></i><span id="hptext">100</span></div>
-      <div id="weapon">맨손</div>
+      <div id="slots"><div id="slot0"></div><div id="slot1"></div></div>
       <div id="armor"></div>
     </div>
   </div>
   <div class="pill" id="stats">자기장 <b id="zone">0:60</b><br><span id="pos">0, 0</span></div>
 </div>
-<div class="pill" id="help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 이동 · <kbd>Shift</kbd> 달리기 · <kbd>E</kbd> 줍기 · <kbd>클릭</kbd>/<kbd>Space</kbd> 공격 · 마우스로 시선</div>
+<div class="pill" id="help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 이동 · <kbd>Shift</kbd> 달리기 · <kbd>E</kbd> 줍기 · <kbd>1</kbd><kbd>2</kbd> 무기 바꾸기 · <kbd>클릭</kbd>/<kbd>Space</kbd> 공격 · 마우스로 시선</div>
 <div class="pill" id="prompt"><kbd>E</kbd> <span id="promptname"></span></div>
 <div id="hurt"></div>
 <div id="dead"><b>쓰러졌어요!</b><span id="deadtime">3초 뒤 다시 일어나요</span></div>
@@ -31,6 +31,7 @@
 <button id="dash" aria-label="달리기">달리기</button>
 <button id="atk" aria-label="공격">공격</button>
 <button id="grab" aria-label="줍기">줍기</button>
+<div id="slotbtns"><button id="slotbtn0" aria-label="1번 무기">1</button><button id="slotbtn1" aria-label="2번 무기">2</button></div>
 
 <div id="lobby">
   <form id="join" autocomplete="off">

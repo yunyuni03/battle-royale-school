@@ -1,10 +1,11 @@
 import {
-  TICK_DT, zoneRadius, PLAYER_HP, RESPAWN_TIME, MOB_MODE, ARMOR, ARMOR_KINDS, isArmor, weaponOf, findPickup, autoAim,
+  TICK_DT, zoneRadius, PLAYER_HP, RESPAWN_TIME, MOB_MODE, ARMOR, ARMOR_KINDS, isArmor, weaponOf, findPickup, autoTarget,
 } from '@brs/shared';
 import { createWorld, createCharacter, createPopups } from './world.js';
 import { createItemView } from './models/weapons.js';
 import { createMobView } from './mobView.js';
 import { createShots } from './shots.js';
+import { createFireViews } from './fireZones.js';
 import { createInput } from './input.js';
 import { connect } from './net.js';
 
@@ -22,7 +23,10 @@ const view = {
   },
   zoom(d) { this.dist = Math.max(10, Math.min(34, this.dist + d)); },
 };
-const input = createInput(canvas, view, { onInteract: () => net?.self?.hp > 0 && net.interact() });
+const input = createInput(canvas, view, {
+  onInteract: () => net?.self?.hp > 0 && net.interact(),
+  onSlot: n => net?.self?.hp > 0 && net.selectSlot(n),
+});
 const camFocus = { x: 0, z: 6 };
 
 // ---------- 접속 ----------
@@ -32,6 +36,7 @@ const chars = new Map(); // 다른 플레이어 캐릭터
 const items = new Map(); // 땅에 떨어진 무기와 방어구
 const mobViews = new Map();
 const shots = createShots(scene);
+const fires = createFireViews(scene);
 const popups = createPopups(scene);
 
 const nameInput = $('name');
@@ -57,6 +62,8 @@ $('join').addEventListener('submit', async e => {
       onMobAdd(id, mob) { mobViews.set(id, createMobView(scene, mob.kind)); },
       onShotAdd(id, shot) { shots.add(id, shot); },
       onShotRemove(id) { shots.remove(id); },
+      onFireAdd(id, f) { fires.add(id, f); },
+      onFireRemove(id) { fires.remove(id); },
       onCount(n) { $('online').textContent = `접속 ${n}명`; },
       onDisconnect() {
         document.body.classList.remove('playing');
@@ -66,7 +73,7 @@ $('join').addEventListener('submit', async e => {
         go.disabled = false;
         myChar?.dispose(); myChar = null;
         for (const m of [chars, items, mobViews]) { for (const v of m.values()) v.dispose(); m.clear(); }
-        shots.clear();
+        shots.clear(); fires.clear();
         net = null;
         $('online').textContent = '연결 끊김';
       },
@@ -97,8 +104,10 @@ const mobPos = new Map(); // 이번 프레임에 그린 몹 위치 (자동 조�
 function pickupLabel(item, me) {
   if (isArmor(item.kind)) return `${ARMOR[item.kind].name} 입기`;
   const name = weaponOf(item.kind).name;
-  if (item.kind === me.weapon && weaponOf(item.kind).maxAmmo) return `${name} 줍기 (+${Math.max(1, item.ammo)})`;
-  return me.weapon ? `${name}${withRo(name)} 바꾸기` : `${name} 줍기`;
+  const stacks = weaponOf(item.kind).maxAmmo && (item.kind === me.weapon || item.kind === me.other);
+  if (stacks) return `${name} 줍기 (+${Math.max(1, item.ammo)})`;
+  const full = me.weapon && me.other; // 두 칸이 다 차 있으면 지금 든 무기와 바꾼다
+  return full ? `${name}${withRo(name)} 바꾸기` : `${name} 줍기`;
 }
 
 /** 받침에 따라 '로' / '으로' (받침 ㄹ 은 '로') */
@@ -114,8 +123,17 @@ function updateHud(me, near) {
   $('hpfill').style.width = `${(hp / PLAYER_HP) * 100}%`;
   $('hptext').textContent = hp;
   $('hpbar').classList.toggle('low', hp <= 30);
-  const w = weaponOf(me.weapon);
-  $('weapon').textContent = w.ammo ? `${w.name} ×${me.ammo}` : w.name;
+  // 무기 칸 2개: 지금 든 칸은 진하게
+  const slotKinds = me.slot === 0 ? [[me.weapon, me.ammo], [me.other, me.otherAmmo]] : [[me.other, me.otherAmmo], [me.weapon, me.ammo]];
+  slotKinds.forEach(([kind, ammo], i) => {
+    const sw = weaponOf(kind);
+    const text = kind ? (sw.ammo ? `${sw.name} ×${ammo}` : sw.name) : '비어 있음';
+    const el = $(`slot${i}`);
+    const html = `<b>${i + 1}</b>${text}`;
+    if (el.innerHTML !== html) el.innerHTML = html;
+    el.classList.toggle('on', i === me.slot);
+    $(`slotbtn${i}`).classList.toggle('on', i === me.slot);
+  });
   $('armor').innerHTML = ARMOR_KINDS.map(k => `<i class="${me.armor & ARMOR[k].bit ? 'on' : ''}">${ARMOR[k].name}</i>`).join('');
   const label = near ? pickupLabel(near, me) : '';
   $('promptname').textContent = label;
@@ -167,9 +185,11 @@ function frame(now) {
       if (self.hp > 0 && input.attacking() && now >= nextSwing) {
         const w = weaponOf(self.weapon);
         nextSwing = now + w.cooldown * 1000;
-        const aim = autoAim(p, p.facing, w, mobPos.values());
+        const target = autoTarget(p, w, mobPos.values());
+        const aim = target ? Math.atan2(target.x - p.x, target.z - p.z) : p.facing;
+        const dist = target ? Math.hypot(target.x - p.x, target.z - p.z) : 0; // 불덩이는 대상 자리에 떨어짐
         myChar.swing(aim, self.weapon);
-        net.attack(aim);
+        net.attack(aim, dist);
       }
       const near = self.hp > 0 ? findPickup({ x: p.x, z: p.z, armor: self.armor }, items)?.[1] : null;
       updateHud(self, near);
@@ -216,6 +236,7 @@ function frame(now) {
   const t = now / 1000;
   for (const it of items.values()) it.update(t);
   if (net) shots.update(net.serverNow(), dt);
+  fires.update(net ? net.serverNow() : 0, t);
   popups.update(dt);
   if (hurtTimer > 0 && (hurtTimer -= dt) <= 0) $('hurt').classList.remove('on');
 

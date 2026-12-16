@@ -28,8 +28,8 @@ export function createMobs(room) {
     for (const h of MOB_HOMES) add(h.kind, h);
   }
 
-  /** 몹이 맞음. from: 때린 위치(밀려날 방향), by: 때린 플레이어, knockback 음수면 끌려옴 */
-  function hurt(id, dmg, { from, by, knockback = 0, stun = 0 } = {}) {
+  /** 몹이 맞음. from: 때린 위치(밀려날 방향), by: 때린 플레이어, knockback 음수면 끌려옴, flinch: 멈칫하는지 */
+  function hurt(id, dmg, { from, by, knockback = 0, stun = 0, flinch = true } = {}) {
     const m = room.state.mobs.get(id), ai = ais.get(id);
     if (!m || !ai || m.mode === MOB_MODE.DEAD) return;
     m.hp = Math.max(0, m.hp - dmg);
@@ -38,7 +38,7 @@ export function createMobs(room) {
       const l = Math.hypot(dx, dz) || 1;
       ai.kx = dx / l * knockback * 8; ai.kz = dz / l * knockback * 8;
     }
-    ai.stunUntil = Math.max(ai.stunUntil, room.now + 0.25 + stun);
+    if (flinch) ai.stunUntil = Math.max(ai.stunUntil, room.now + 0.25 + stun);
     if (stun > 0) ai.pending = null; // 크게 멈칫하면 준비하던 공격이 취소된다
     if (by && room.state.players.has(by)) ai.target = by; // 때린 사람을 쫓아간다
     if (m.hp <= 0) {

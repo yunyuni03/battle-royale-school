@@ -110,12 +110,26 @@ test('무기를 줍고 늑대를 물리친다', async () => {
     await wait(150);
     assert.equal(room.state.mobs.get(wid2).hp, MOBS.wolf.hp - WEAPONS.longsword.damage, '연타 방지');
 
-    // 다른 무기를 주우면 원래 들던 무기는 바닥에 내려놓는다
+    // 무기 칸은 2개: 빈 칸이 있으면 그 칸에 들어간다
     const [, club] = [...room.state.items].find(([, it]) => it.kind === 'club');
     p.x = club.x + 0.5; p.z = club.z;
     a.send('interact');
-    assert.ok(await until(() => a.state.players.get(a.sessionId).weapon === 'club'));
-    assert.ok([...a.state.items.values()].some(it => it.kind === 'longsword' && Math.hypot(it.x - p.x, it.z - p.z) < 2), '롱소드가 바닥에 떨어져야 함');
+    assert.ok(await until(() => p.other === 'club'), '몽둥이는 2번 칸에');
+    assert.equal(p.weapon, 'longsword', '들고 있던 롱소드는 그대로');
+
+    // 1/2 키로 바꿔 들기
+    a.send('slot', { n: 1 });
+    assert.ok(await until(() => p.weapon === 'club' && p.other === 'longsword' && p.slot === 1));
+    a.send('slot', { n: 0 });
+    assert.ok(await until(() => p.weapon === 'longsword' && p.slot === 0));
+
+    // 두 칸이 다 차 있으면 지금 든 무기를 내려놓고 바꾼다
+    const [, katana] = [...room.state.items].find(([, it]) => it.kind === 'katana');
+    p.x = katana.x + 0.5; p.z = katana.z;
+    a.send('interact');
+    assert.ok(await until(() => p.weapon === 'katana'));
+    assert.equal(p.other, 'club');
+    assert.ok(await until(() => [...a.state.items.values()].some(it => it.kind === 'longsword' && Math.hypot(it.x - p.x, it.z - p.z) < 2)), '롱소드가 바닥에 떨어져야 함');
   });
 });
 
@@ -133,13 +147,16 @@ test('투척단검은 하나씩 주워 모이고, 던지면 몹을 맞힌 뒤 �
   const { WEAPONS, MOBS } = await import('@brs/shared');
   await withRoom('투척', async ({ a, room, p }) => {
     const daggers = [...room.state.items].filter(([, it]) => it.kind === 'dagger');
+    p.weapon = 'katana'; // 다른 칸에 무기가 있어도 단검은 한 칸에 쌓인다
     for (const [, d] of daggers.slice(0, 2)) {
       p.x = d.x + 0.5; p.z = d.z;
       a.send('interact');
       await wait(120);
     }
-    assert.equal(p.weapon, 'dagger');
-    assert.equal(p.ammo, 2, '단검 두 개를 주우면 2개');
+    assert.equal(p.other, 'dagger');
+    assert.equal(p.otherAmmo, 2, '단검 두 개를 주우면 한 칸에 2개');
+    a.send('slot', { n: 1 });
+    assert.ok(await until(() => p.weapon === 'dagger' && p.ammo === 2));
 
     const [mid, m] = freezeMob(room, 'raider');
     p.x = 0; p.z = 0;
@@ -207,17 +224,42 @@ test('방어구는 쓰러질 공격을 한 번 막고 부서진다', async () =>
 test('약탈자와 마법사는 멀리서 쏘고, 유령사신은 사슬로 끌어당긴다', async () => {
   const { PLAYER_HP, MOBS } = await import('@brs/shared');
   await withRoom('표적', async ({ room, p }) => {
-    for (const kind of ['raider', 'mage']) {
+    for (const kind of ['raider', 'mage']) { // 마법사는 발밑에 불 장판
       const [, m] = [...room.state.mobs].find(([, m]) => m.kind === kind);
       p.hp = PLAYER_HP; p.armor = 0;
-      p.x = m.x + 7; p.z = m.z;
+      p.x = m.x + 5; p.z = m.z;
       assert.ok(await until(() => room.state.shots.size > 0, 4000), `${kind} 가 탄을 쏴야 함`);
-      assert.ok(await until(() => p.hp < PLAYER_HP, 3000), `${kind} 탄에 맞아야 함`);
+      // 약탈자 탄은 부정확해서 빗나갈 수 있으니 몇 번 쏠 시간을 준다
+      assert.ok(await until(() => p.hp < PLAYER_HP, 8000), `${kind} 탄에 맞아야 함`);
       p.x = 0; p.z = 6; await wait(600);
     }
     const [, r] = [...room.state.mobs].find(([, m]) => m.kind === 'reaper');
     p.hp = PLAYER_HP;
     p.x = r.x - 6; p.z = r.z;
     assert.ok(await until(() => Math.hypot(p.x - r.x, p.z - r.z) < MOBS.reaper.chain.pullTo + 1.2, 4000), '사슬에 끌려와야 함');
+  });
+});
+
+test('화염 완드는 불 장판을 깔고, 장판 안의 몹은 겹쳐도 0.5초마다 한 번씩만 탄다', async () => {
+  const { FIRE_ZONES, MOBS } = await import('@brs/shared');
+  const fz = FIRE_ZONES.playerFire;
+  await withRoom('화염술사', async ({ a, room, p }) => {
+    p.weapon = 'wand';
+    const [mid, m] = freezeMob(room, 'werewolf');
+    p.x = 0; p.z = 0; m.x = 0; m.z = 7;
+    a.send('attack', { aim: 0, dist: 7 });
+    assert.ok(await until(() => room.state.fires.size === 1, 2000), '불 장판이 생겨야 함');
+    const [, f] = [...room.state.fires][0];
+    assert.ok(Math.hypot(f.x - m.x, f.z - m.z) < 1.5, '조준한 곳 근처에 떨어져야 함');
+    room.fire.add('playerFire', m.x, m.z, a.sessionId); // 겹쳐서 하나 더
+    await wait(1600);
+    const burned = MOBS.werewolf.hp - m.hp;
+    const max = fz.damage * (Math.floor(1.6 / fz.tick) + 2);
+    assert.ok(burned >= fz.damage * 2 && burned <= max, `겹쳐도 한 장판만큼 탐 (피해 ${burned})`);
+    assert.ok(await until(() => room.state.fires.size === 0, (fz.duration + 1) * 1000), '시간이 지나면 꺼져야 함');
+    const hp = m.hp; await wait(700);
+    assert.equal(m.hp, hp, '꺼진 뒤에는 피해 없음');
+    assert.equal(p.hp, 100, '내 장판에 나는 안 다침');
+    void mid;
   });
 });
