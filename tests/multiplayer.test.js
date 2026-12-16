@@ -56,43 +56,59 @@ test('벽과 장애물을 통과하지 못한다', () => {
   }
 });
 
-test('무기를 줍고 늑대를 물리친다', async () => {
+// 서버를 띄우고 한 명 접속시킨 뒤 테스트 몸체를 실행
+async function withRoom(name, fn) {
   const { matchMaker } = await import('@colyseus/core');
-  const { WEAPONS, WOLF, WEAPON_SPAWNS } = await import('@brs/shared');
-  const port = 3990 + Math.floor(Math.random() * 9);
+  const port = 4000 + Math.floor(Math.random() * 2000);
   const server = await startServer(port);
   try {
-    const a = await new Client(`http://localhost:${port}`).joinOrCreate(ROOM_NAME, { name: '검객' });
+    const a = await new Client(`http://localhost:${port}`).joinOrCreate(ROOM_NAME, { name });
     const room = matchMaker.getLocalRoomById(a.roomId);
-    assert.ok(await until(() => a.state.items?.size === WEAPON_SPAWNS.length), '무기가 맵에 놓여 있어야 함');
-    assert.ok(a.state.wolves.size > 0, '늑대가 있어야 함');
+    await until(() => a.state.players?.size === 1);
+    await fn({ a, room, p: room.state.players.get(a.sessionId) });
+    await a.leave();
+  } finally {
+    await server.gracefullyShutdown(false);
+  }
+}
+/** 몹 하나를 골라 가만히 세워 둔다 */
+function freezeMob(room, kind, i = 0) {
+  const [id, m] = [...room.state.mobs].filter(([, m]) => m.kind === kind)[i];
+  room.mobs.ai(id).stunUntil = 1e9;
+  return [id, m];
+}
+
+test('무기를 줍고 늑대를 물리친다', async () => {
+  const { WEAPONS, MOBS, WEAPON_SPAWNS, ARMOR_SPAWNS } = await import('@brs/shared');
+  await withRoom('검객', async ({ a, room, p }) => {
+    assert.ok(await until(() => a.state.items?.size === WEAPON_SPAWNS.length + ARMOR_SPAWNS.length), '무기와 방어구가 맵에 놓여 있어야 함');
+    assert.ok(a.state.mobs.size > 0, '몹이 있어야 함');
 
     // 롱소드 옆으로 순간이동시킨 뒤 줍기
     const [swordId, sword] = [...room.state.items].find(([, it]) => it.kind === 'longsword');
-    const p = room.state.players.get(a.sessionId);
     p.x = sword.x + 0.8; p.z = sword.z;
     a.send('interact');
     assert.ok(await until(() => a.state.players.get(a.sessionId).weapon === 'longsword'), '롱소드를 들어야 함');
     assert.ok(!a.state.items.has(swordId), '주운 무기는 땅에서 사라져야 함');
 
     // 늑대 하나를 바로 앞에 두고 공격
-    const [wid, w] = [...room.state.wolves][0];
-    room.wolfAi.get(wid).stunUntil = 1e9; // 테스트 중에는 가만히
+    const [wid, w] = freezeMob(room, 'wolf', 0);
     w.x = p.x; w.z = p.z + 1.6;
-    const hits = Math.ceil(WOLF.hp / WEAPONS.longsword.damage);
+    const itemsBefore = room.state.items.size;
+    const hits = Math.ceil(MOBS.wolf.hp / WEAPONS.longsword.damage);
     for (let i = 0; i < hits; i++) {
       a.send('attack', { aim: 0 }); // +z 방향
       await wait(WEAPONS.longsword.cooldown * 1000 + 30);
     }
-    assert.ok(await until(() => a.state.wolves.get(wid).mode === 2), '늑대가 쓰러져야 함');
+    assert.ok(await until(() => a.state.mobs.get(wid).mode === 2), '늑대가 쓰러져야 함');
+    assert.equal(room.state.items.size, itemsBefore, '늑대는 아무것도 떨어뜨리지 않음');
 
     // 쿨다운보다 빠르게 연타해도 한 번만 들어간다
-    const [wid2, w2] = [...room.state.wolves][1];
-    room.wolfAi.get(wid2).stunUntil = 1e9;
+    const [wid2, w2] = freezeMob(room, 'wolf', 1);
     w2.x = p.x; w2.z = p.z - 1.6;
     for (let i = 0; i < 5; i++) a.send('attack', { aim: Math.PI });
     await wait(150);
-    assert.equal(room.state.wolves.get(wid2).hp, WOLF.hp - WEAPONS.longsword.damage, '연타 방지');
+    assert.equal(room.state.mobs.get(wid2).hp, MOBS.wolf.hp - WEAPONS.longsword.damage, '연타 방지');
 
     // 다른 무기를 주우면 원래 들던 무기는 바닥에 내려놓는다
     const [, club] = [...room.state.items].find(([, it]) => it.kind === 'club');
@@ -100,27 +116,108 @@ test('무기를 줍고 늑대를 물리친다', async () => {
     a.send('interact');
     assert.ok(await until(() => a.state.players.get(a.sessionId).weapon === 'club'));
     assert.ok([...a.state.items.values()].some(it => it.kind === 'longsword' && Math.hypot(it.x - p.x, it.z - p.z) < 2), '롱소드가 바닥에 떨어져야 함');
-    await a.leave();
-  } finally {
-    await server.gracefullyShutdown(false);
-  }
+  });
 });
 
 test('늑대는 가까이 오면 쫓아와서 문다', async () => {
-  const { matchMaker } = await import('@colyseus/core');
   const { PLAYER_HP } = await import('@brs/shared');
-  const port = 3800 + Math.floor(Math.random() * 90);
-  const server = await startServer(port);
-  try {
-    const a = await new Client(`http://localhost:${port}`).joinOrCreate(ROOM_NAME, { name: '미끼' });
-    const room = matchMaker.getLocalRoomById(a.roomId);
-    const [wid, w] = [...room.state.wolves][0];
-    const p = room.state.players.get(a.sessionId);
+  await withRoom('미끼', async ({ a, room, p }) => {
+    const [wid, w] = [...room.state.mobs].find(([, m]) => m.kind === 'wolf');
     p.x = w.x + 4; p.z = w.z;
-    assert.ok(await until(() => room.state.wolves.get(wid).mode === 1), '쫓아오기 시작해야 함');
+    assert.ok(await until(() => room.state.mobs.get(wid).mode === 1), '쫓아오기 시작해야 함');
     assert.ok(await until(() => a.state.players.get(a.sessionId).hp < PLAYER_HP, 4000), '물려서 체력이 줄어야 함');
-    await a.leave();
-  } finally {
-    await server.gracefullyShutdown(false);
-  }
+  });
+});
+
+test('투척단검은 하나씩 주워 모이고, 던지면 몹을 맞힌 뒤 바닥에 떨어진다', async () => {
+  const { WEAPONS, MOBS } = await import('@brs/shared');
+  await withRoom('투척', async ({ a, room, p }) => {
+    const daggers = [...room.state.items].filter(([, it]) => it.kind === 'dagger');
+    for (const [, d] of daggers.slice(0, 2)) {
+      p.x = d.x + 0.5; p.z = d.z;
+      a.send('interact');
+      await wait(120);
+    }
+    assert.equal(p.weapon, 'dagger');
+    assert.equal(p.ammo, 2, '단검 두 개를 주우면 2개');
+
+    const [mid, m] = freezeMob(room, 'raider');
+    p.x = 0; p.z = 0;
+    m.x = 0; m.z = 6;
+    a.send('attack', { aim: 0 });
+    assert.ok(await until(() => room.state.mobs.get(mid).hp === MOBS.raider.hp - WEAPONS.dagger.damage), '단검이 맞아야 함');
+    assert.equal(p.ammo, 1, '하나 썼으니 1개 남음');
+    assert.ok(await until(() => [...room.state.items.values()].some(it => it.kind === 'dagger' && Math.hypot(it.x - m.x, it.z - m.z) < 1.5)), '던진 단검을 다시 주울 수 있어야 함');
+    await wait(WEAPONS.dagger.cooldown * 1000 + 50);
+    a.send('attack', { aim: Math.PI });
+    assert.ok(await until(() => p.weapon === '' && p.ammo === 0), '다 던지면 맨손');
+  });
+});
+
+test('몹은 쓰러지면 자기 무기를 항상 떨어뜨린다', async () => {
+  const { MOBS } = await import('@brs/shared');
+  await withRoom('사냥꾼', async ({ room }) => {
+    for (const kind of ['raider', 'werewolf', 'mage', 'reaper']) {
+      const [mid, m] = freezeMob(room, kind);
+      room.mobs.hurt(mid, 9999, {});
+      assert.equal(m.mode, 2);
+      const drop = [...room.state.items.values()].find(it => it.kind === MOBS[kind].drop && Math.hypot(it.x - m.x, it.z - m.z) < 1.5);
+      assert.ok(drop, `${kind} 는 ${MOBS[kind].drop} 를 떨어뜨려야 함`);
+    }
+  });
+});
+
+test('엽총은 5발, 산탄이 몹을 여러 발 맞힌다', async () => {
+  await withRoom('사수', async ({ a, room, p }) => {
+    const [mid, m] = freezeMob(room, 'reaper');
+    room.items.add('shotgun', 0, 0);
+    p.x = 0.3; p.z = 0;
+    a.send('interact');
+    assert.ok(await until(() => p.weapon === 'shotgun' && p.ammo === 5));
+    m.x = 0.3; m.z = 2.5;
+    const hp0 = m.hp;
+    a.send('attack', { aim: 0 });
+    assert.ok(await until(() => p.ammo === 4));
+    await wait(200);
+    assert.ok(hp0 - m.hp > 13 * 2, `가까이서 쏘면 여러 발 맞음 (피해 ${hp0 - m.hp})`);
+  });
+});
+
+test('방어구는 쓰러질 공격을 한 번 막고 부서진다', async () => {
+  const { ARMOR } = await import('@brs/shared');
+  await withRoom('기사', async ({ a, room, p }) => {
+    const [, helmet] = [...room.state.items].find(([, it]) => it.kind === 'helmet');
+    p.x = helmet.x + 0.4; p.z = helmet.z;
+    a.send('interact');
+    assert.ok(await until(() => p.armor === ARMOR.helmet.bit), '투구를 입어야 함');
+    a.send('interact'); // 이미 입은 부위는 또 못 주움 (근처에 없음)
+
+    p.hp = 10;
+    room.combat.hurtPlayer(a.sessionId, p, 5);
+    assert.equal(p.hp, 5, '쓰러지지 않는 공격은 그냥 맞음');
+    assert.equal(p.armor, ARMOR.helmet.bit, '방어구 그대로');
+    room.combat.hurtPlayer(a.sessionId, p, 50);
+    assert.equal(p.hp, 5, '쓰러질 공격은 막아 줌');
+    assert.equal(p.armor, 0, '투구가 부서짐');
+    room.combat.hurtPlayer(a.sessionId, p, 50);
+    assert.equal(p.hp, 0, '방어구가 없으면 쓰러짐');
+  });
+});
+
+test('약탈자와 마법사는 멀리서 쏘고, 유령사신은 사슬로 끌어당긴다', async () => {
+  const { PLAYER_HP, MOBS } = await import('@brs/shared');
+  await withRoom('표적', async ({ room, p }) => {
+    for (const kind of ['raider', 'mage']) {
+      const [, m] = [...room.state.mobs].find(([, m]) => m.kind === kind);
+      p.hp = PLAYER_HP; p.armor = 0;
+      p.x = m.x + 7; p.z = m.z;
+      assert.ok(await until(() => room.state.shots.size > 0, 4000), `${kind} 가 탄을 쏴야 함`);
+      assert.ok(await until(() => p.hp < PLAYER_HP, 3000), `${kind} 탄에 맞아야 함`);
+      p.x = 0; p.z = 6; await wait(600);
+    }
+    const [, r] = [...room.state.mobs].find(([, m]) => m.kind === 'reaper');
+    p.hp = PLAYER_HP;
+    p.x = r.x - 6; p.z = r.z;
+    assert.ok(await until(() => Math.hypot(p.x - r.x, p.z - r.z) < MOBS.reaper.chain.pullTo + 1.2, 4000), '사슬에 끌려와야 함');
+  });
 });

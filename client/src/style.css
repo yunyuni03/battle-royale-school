@@ -56,3 +56,6 @@ body{font:16px/1.4 "Noto Sans KR",system-ui,sans-serif;color:#1d2b36}
 #dead span{font-weight:700}
 #dead.on{display:block}
 body:not(.playing) #help,body:not(.playing) #lockhint,body:not(.playing) #dash,body:not(.playing) #atk,body:not(.playing) #grab,body:not(.playing) #prompt,body:not(.playing) #vitals{visibility:hidden}
+#armor{display:flex;gap:4px}
+#armor i{font:700 11px/18px "Noto Sans KR",sans-serif;font-style:normal;padding:0 6px;border-radius:6px;background:#eef2f5;color:#b3bec7}
+#armor i.on{background:#8fb4d9;color:#fff}

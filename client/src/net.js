@@ -19,7 +19,7 @@ export async function connect(name, handlers) {
   const prediction = createPrediction();
   const me = Object.assign(prediction.me, { sessionId: room.sessionId });
   const others = new Map(); // sessionId -> 보간 트랙 { player, snaps }
-  const wolves = new Map(); // wolfId -> 보간 트랙 (보간은 플레이어와 똑같이)
+  const mobs = new Map(); // mobId -> 보간 트랙 (보간은 플레이어와 똑같이)
   const zone = { time: ZONE_CYCLE, at: performance.now() };
   const toLocalTime = createServerClock();
 
@@ -40,17 +40,19 @@ export async function connect(name, handlers) {
   });
   cb.onAdd('items', (item, id) => handlers.onItemAdd?.(id, item));
   cb.onRemove('items', (_item, id) => handlers.onItemRemove?.(id));
-  cb.onAdd('wolves', (wolf, id) => {
-    wolves.set(id, createTrack(wolf));
-    handlers.onWolfAdd?.(id, wolf);
+  cb.onAdd('mobs', (mob, id) => {
+    mobs.set(id, createTrack(mob));
+    handlers.onMobAdd?.(id, mob);
   });
+  cb.onAdd('shots', (shot, id) => handlers.onShotAdd?.(id, shot));
+  cb.onRemove('shots', (_shot, id) => handlers.onShotRemove?.(id));
   cb.listen('zoneTime', t => { zone.time = t; zone.at = performance.now(); });
 
   room.onStateChange(state => {
     const t = toLocalTime(state.time);
     if (t !== null) {
       for (const o of others.values()) pushSnap(o, t);
-      for (const o of wolves.values()) pushSnap(o, t);
+      for (const o of mobs.values()) pushSnap(o, t);
     }
     const sp = state.players.get(room.sessionId);
     if (sp && me.pred) prediction.reconcile(sp);
@@ -62,7 +64,7 @@ export async function connect(name, handlers) {
     room,
     me,
     others,
-    wolves,
+    mobs,
     /** 서버에 있는 내 플레이어 (체력, 무기 등) */
     get self() { return room.state.players.get(room.sessionId); },
     interact() { room.send('interact'); },
@@ -74,7 +76,9 @@ export async function connect(name, handlers) {
     },
     /** 화면에 그릴 내 모습 (prediction.js 참고) */
     myRenderPos: prediction.renderPos,
-    /** 다른 플레이어/늑대의 보간된 모습 */
+    /** 지금 서버 시각 추정(ms) */
+    serverNow: toLocalTime.serverNow,
+    /** 다른 플레이어/몹의 보간된 모습 */
     sampleOther: sampleTrack,
     /** 서버 자기장 시간을 받은 뒤 흐른 시간만큼 앞당겨 추정 */
     zoneTime() {

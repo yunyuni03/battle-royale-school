@@ -1,5 +1,10 @@
-import { TICK_DT, zoneRadius, PLAYER_HP, RESPAWN_TIME, WEAPONS, weaponOf, findPickup, autoAim } from '@brs/shared';
-import { createWorld, createCharacter, createItemView, createWolf, createPopups } from './world.js';
+import {
+  TICK_DT, zoneRadius, PLAYER_HP, RESPAWN_TIME, MOB_MODE, ARMOR, ARMOR_KINDS, isArmor, weaponOf, findPickup, autoAim,
+} from '@brs/shared';
+import { createWorld, createCharacter, createPopups } from './world.js';
+import { createItemView } from './models/weapons.js';
+import { createMobView } from './mobView.js';
+import { createShots } from './shots.js';
 import { createInput } from './input.js';
 import { connect } from './net.js';
 
@@ -24,8 +29,9 @@ const camFocus = { x: 0, z: 6 };
 let net = null;
 let myChar = null;
 const chars = new Map(); // 다른 플레이어 캐릭터
-const items = new Map(); // 땅에 떨어진 무기
-const wolfViews = new Map();
+const items = new Map(); // 땅에 떨어진 무기와 방어구
+const mobViews = new Map();
+const shots = createShots(scene);
 const popups = createPopups(scene);
 
 const nameInput = $('name');
@@ -46,9 +52,11 @@ $('join').addEventListener('submit', async e => {
       },
       onJoin(id, p) { chars.set(id, createCharacter(scene, { name: p.name, color: p.color, isMe: false })); },
       onLeave(id) { chars.get(id)?.dispose(); chars.delete(id); },
-      onItemAdd(id, it) { items.set(id, Object.assign(createItemView(scene, it.kind, it.x, it.z), { x: it.x, z: it.z })); },
+      onItemAdd(id, it) { items.set(id, Object.assign(createItemView(scene, it.kind, it.x, it.z), { x: it.x, z: it.z, ammo: it.ammo })); },
       onItemRemove(id) { items.get(id)?.dispose(); items.delete(id); },
-      onWolfAdd(id) { wolfViews.set(id, createWolf(scene)); },
+      onMobAdd(id, mob) { mobViews.set(id, createMobView(scene, mob.kind)); },
+      onShotAdd(id, shot) { shots.add(id, shot); },
+      onShotRemove(id) { shots.remove(id); },
       onCount(n) { $('online').textContent = `접속 ${n}명`; },
       onDisconnect() {
         document.body.classList.remove('playing');
@@ -57,7 +65,8 @@ $('join').addEventListener('submit', async e => {
         status.className = 'err'; status.textContent = '서버와 연결이 끊어졌어요. 다시 입장해 주세요.';
         go.disabled = false;
         myChar?.dispose(); myChar = null;
-        for (const m of [chars, items, wolfViews]) { for (const v of m.values()) v.dispose(); m.clear(); }
+        for (const m of [chars, items, mobViews]) { for (const v of m.values()) v.dispose(); m.clear(); }
+        shots.clear();
         net = null;
         $('online').textContent = '연결 끊김';
       },
@@ -81,15 +90,34 @@ let nextSwing = 0;   // 내 공격 쿨다운 (화면에서 먼저 확인)
 let lastHp = PLAYER_HP;
 let deadAt = 0;
 let hurtTimer = 0;
-const wolfPos = new Map(); // 이번 프레임에 그린 늑대 위치 (자동 조준용)
+let lastArmor = 0;
+const mobPos = new Map(); // 이번 프레임에 그린 몹 위치 (자동 조준용)
+
+/** 줍기 버튼에 쓸 말 */
+function pickupLabel(item, me) {
+  if (isArmor(item.kind)) return `${ARMOR[item.kind].name} 입기`;
+  const name = weaponOf(item.kind).name;
+  if (item.kind === me.weapon && weaponOf(item.kind).maxAmmo) return `${name} 줍기 (+${Math.max(1, item.ammo)})`;
+  return me.weapon ? `${name}${withRo(name)} 바꾸기` : `${name} 줍기`;
+}
+
+/** 받침에 따라 '로' / '으로' (받침 ㄹ 은 '로') */
+function withRo(word) {
+  const c = word.charCodeAt(word.length - 1) - 0xac00;
+  if (c < 0 || c > 11171) return '로';
+  const jong = c % 28;
+  return jong === 0 || jong === 8 ? '로' : '으로';
+}
 
 function updateHud(me, near) {
   const hp = me.hp;
   $('hpfill').style.width = `${(hp / PLAYER_HP) * 100}%`;
   $('hptext').textContent = hp;
   $('hpbar').classList.toggle('low', hp <= 30);
-  $('weapon').textContent = weaponOf(me.weapon).name;
-  const label = near ? `${WEAPONS[near.kind].name}${me.weapon ? '로 바꾸기' : ' 줍기'}` : '';
+  const w = weaponOf(me.weapon);
+  $('weapon').textContent = w.ammo ? `${w.name} ×${me.ammo}` : w.name;
+  $('armor').innerHTML = ARMOR_KINDS.map(k => `<i class="${me.armor & ARMOR[k].bit ? 'on' : ''}">${ARMOR[k].name}</i>`).join('');
+  const label = near ? pickupLabel(near, me) : '';
   $('promptname').textContent = label;
   $('prompt').classList.toggle('on', !!near);
   $('grab').classList.toggle('on', !!near);
@@ -132,15 +160,18 @@ function frame(now) {
     if (self) {
       myChar.setWeapon(self.weapon);
       myChar.setDead(self.hp <= 0);
+      myChar.setArmor(self.armor);
+      if (self.armor < lastArmor) popups.spawn(p.x, 2.6, p.z, '방어!', '#8fb4d9'); // 방어구가 쓰러질 공격을 막음
+      lastArmor = self.armor;
       // 공격: 버튼을 누르고 있으면 쿨다운마다 휘두른다
       if (self.hp > 0 && input.attacking() && now >= nextSwing) {
         const w = weaponOf(self.weapon);
         nextSwing = now + w.cooldown * 1000;
-        const aim = autoAim(p, p.facing, w, wolfPos.values());
+        const aim = autoAim(p, p.facing, w, mobPos.values());
         myChar.swing(aim, self.weapon);
         net.attack(aim);
       }
-      const near = self.hp > 0 ? findPickup(p, items)?.[1] : null;
+      const near = self.hp > 0 ? findPickup({ x: p.x, z: p.z, armor: self.armor }, items)?.[1] : null;
       updateHud(self, near);
     }
     myChar.update(p.x, p.z, p.facing, p.speed, dt);
@@ -165,24 +196,26 @@ function frame(now) {
       const pl = o.player;
       c.setWeapon(pl.weapon);
       c.setDead(pl.hp <= 0);
+      c.setArmor(pl.armor);
       if (c.lastAtk !== pl.atk) {
         if (c.lastAtk >= 0) c.swing(pl.aim, pl.weapon);
         c.lastAtk = pl.atk;
       }
       c.update(s.x, s.z, s.facing, s.speed, dt);
     }
-    wolfPos.clear();
-    for (const [id, o] of net.wolves) {
-      const v = wolfViews.get(id);
+    mobPos.clear();
+    for (const [id, o] of net.mobs) {
+      const v = mobViews.get(id);
       const s = v && net.sampleOther(o);
       if (!s) continue;
-      const dmg = v.update(o.player, s, dt);
+      const dmg = v.update(o.player, s, dt, now / 1000);
       if (dmg) popups.spawn(s.x, 2.1, s.z, String(dmg), o.player.hp <= 0 ? '#ffd23a' : '#fff');
-      if (o.player.mode !== 2) wolfPos.set(id, s);
+      if (o.player.mode !== MOB_MODE.DEAD) mobPos.set(id, s);
     }
   }
   const t = now / 1000;
   for (const it of items.values()) it.update(t);
+  if (net) shots.update(net.serverNow(), dt);
   popups.update(dt);
   if (hurtTimer > 0 && (hurtTimer -= dt) <= 0) $('hurt').classList.remove('on');
 
@@ -206,4 +239,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // 개발 중 확인용
-window.__game = { get net() { return net; }, view, items, wolfViews };
+window.__game = { get net() { return net; }, view, items, mobViews, shots };

@@ -115,35 +115,9 @@ export const RESPAWN_TIME = 3;      // 쓰러진 뒤 부활까지 (초)
 export const REGEN_DELAY = 5;       // 마지막으로 맞은 뒤 이 시간이 지나면 회복 시작
 export const REGEN_RATE = 4;        // 초당 회복량
 
-// ---------- 무기 ----------
-// range: 플레이어 중심에서 닿는 거리, arc: 휘두르는 각도(도), cooldown: 다음 공격까지(초)
-export const WEAPONS = {
-  fist:      { name: '맨손',   damage: 6,  range: 1.5, arc: 80,  cooldown: 0.45, knockback: 0.3 },
-  katana:    { name: '카타나', damage: 22, range: 2.3, arc: 100, cooldown: 0.38, knockback: 0.5 },
-  longsword: { name: '롱소드', damage: 34, range: 2.9, arc: 130, cooldown: 0.68, knockback: 0.8 },
-  club:      { name: '몽둥이', damage: 28, range: 2.0, arc: 110, cooldown: 0.55, knockback: 1.6 },
-};
-export const WEAPON_KINDS = ['katana', 'longsword', 'club'];
-export const weaponOf = kind => WEAPONS[kind] || WEAPONS.fist;
-
-/** 맵에 처음 놓이는 무기 위치 */
-export const WEAPON_SPAWNS = [
-  ['katana', 4, -17], ['katana', -14, 12], ['katana', 30, -12], ['katana', -30, -24],
-  ['longsword', 20, 20], ['longsword', -24, -14], ['longsword', 14, 32], ['longsword', 34, 30],
-  ['club', 6, 0], ['club', -8, -14], ['club', -20, 32], ['club', 12, -6],
-].map(([kind, x, z]) => ({ kind, x, z }));
-
-export const PICKUP_RANGE = 1.8;
-
-/** p 근처에서 주울 수 있는 가장 가까운 아이템 [id, item] (없으면 null) */
-export function findPickup(p, items) {
-  let best = null, bestD = PICKUP_RANGE;
-  for (const [id, it] of items) {
-    const d = Math.hypot(it.x - p.x, it.z - p.z);
-    if (d <= bestD) { best = [id, it]; bestD = d; }
-  }
-  return best;
-}
+// ---------- 무기, 방어구, 몹 (각자 파일에 있음) ----------
+export * from './weapons.js';
+export * from './mobs.js';
 
 /** 공격 범위 안에 있는지: 거리 + 휘두르는 각도 */
 export function inSwing(p, aim, weapon, target, targetRadius, slack = 0) {
@@ -166,24 +140,7 @@ export function autoAim(p, facing, weapon, targets) {
   return best ? Math.atan2(best.x - p.x, best.z - p.z) : facing;
 }
 
-// ---------- 늑대 ----------
-export const WOLF = {
-  radius: 0.55,
-  hp: 70,
-  walk: 2.2,        // 돌아다닐 때 속도
-  run: 6.4,         // 쫓아올 때 속도 (플레이어 달리기 10보다 느림)
-  aggro: 7,         // 이 거리 안에 들어오면 쫓아온다
-  leash: 18,        // 집에서 이만큼 멀어지면 포기하고 돌아간다
-  roam: 7,          // 집 주변 이 반경 안을 돌아다닌다
-  biteRange: 1.35,
-  biteDamage: 9,
-  biteCooldown: 1.2,
-  respawn: 15,      // 쓰러진 뒤 다시 나타나기까지 (초)
-};
-export const WOLF_HOMES = [[-31, -13], [-16, -32], [28, -26], [33, -8], [-30, 24], [4, 34], [32, 34]]
-  .map(([x, z]) => ({ x, z }));
-
-/** 늑대용 충돌 (반지름만 다름) */
+/** 몹, 아이템용 충돌 (반지름만 다름) */
 export function collideCircle(p, r) {
   for (const s of SOLIDS) {
     const cx = Math.max(s.x - s.hw, Math.min(p.x, s.x + s.hw));
@@ -198,4 +155,10 @@ export function collideCircle(p, r) {
   const lim = MAP - 0.5 - r;
   p.x = Math.max(-lim, Math.min(lim, p.x));
   p.z = Math.max(-lim, Math.min(lim, p.z));
+}
+
+/** 점이 장애물 안에 있는지 (날아가는 탄이 부딪히는지 확인용) */
+export function insideSolid(x, z, pad = 0) {
+  for (const s of SOLIDS) if (Math.abs(x - s.x) < s.hw + pad && Math.abs(z - s.z) < s.hd + pad) return true;
+  return Math.abs(x) > MAP - 0.5 || Math.abs(z) > MAP - 0.5;
 }
