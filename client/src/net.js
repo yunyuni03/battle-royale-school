@@ -24,6 +24,7 @@ export async function connect(name, handlers) {
     error: { x: 0, z: 0 }, // 보정할 때 화면이 튀지 않도록 남겨두는 차이
   };
   const others = new Map(); // sessionId -> { player, snaps: [] }
+  const wolves = new Map(); // wolfId -> { player: wolf, snaps: [] } (보간은 플레이어와 똑같이)
   const zone = { time: ZONE_CYCLE, at: performance.now() };
 
   cb.onAdd('players', (player, id) => {
@@ -43,11 +44,20 @@ export async function connect(name, handlers) {
     handlers.onLeave?.(id);
     handlers.onCount?.(room.state.players.size);
   });
+  cb.onAdd('items', (item, id) => handlers.onItemAdd?.(id, item));
+  cb.onRemove('items', (_item, id) => handlers.onItemRemove?.(id));
+  cb.onAdd('wolves', (wolf, id) => {
+    const o = { player: wolf, snaps: [] };
+    wolves.set(id, o);
+    pushSnap(o);
+    handlers.onWolfAdd?.(id, wolf);
+  });
   cb.listen('zoneTime', t => { zone.time = t; zone.at = performance.now(); });
 
   room.onStateChange(state => {
     const now = performance.now();
-    for (const [id, o] of others) pushSnap(o, now);
+    for (const o of others.values()) pushSnap(o, now);
+    for (const o of wolves.values()) pushSnap(o, now);
     const sp = state.players.get(room.sessionId);
     if (sp && me.pred) reconcile(sp);
   });
@@ -56,6 +66,9 @@ export async function connect(name, handlers) {
 
   function pushSnap(o, t = performance.now()) {
     const p = o.player;
+    // 부활처럼 순간이동했으면 미끄러지지 않게 이전 기록을 버린다
+    const last = o.snaps[o.snaps.length - 1];
+    if (last && Math.hypot(p.x - last.x, p.z - last.z) > 5) o.snaps.length = 0;
     o.snaps.push({ t, x: p.x, z: p.z, facing: p.facing });
     if (o.snaps.length > 30) o.snaps.shift();
   }
@@ -77,6 +90,11 @@ export async function connect(name, handlers) {
     room,
     me,
     others,
+    wolves,
+    /** 서버에 있는 내 플레이어 (체력, 무기 등) */
+    get self() { return room.state.players.get(room.sessionId); },
+    interact() { room.send('interact'); },
+    attack(aim) { room.send('attack', { aim }); },
     /** 고정 틱마다 호출: 입력을 서버로 보내고 내 캐릭터를 미리 움직인다 */
     sendInput(input) {
       if (!me.pred) return;

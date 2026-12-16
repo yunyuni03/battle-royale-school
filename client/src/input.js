@@ -1,11 +1,11 @@
 // 조작: 키보드(WASD/방향키/Shift), 마우스 시선, 모바일 가상 조이스틱 + 오른손 시선 드래그
 const $ = id => document.getElementById(id);
 
-export function createInput(canvas, view) {
+export function createInput(canvas, view, { onInteract } = {}) {
   const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
   if (isTouch) {
     document.body.classList.add('touch');
-    $('help').textContent = '왼손 드래그: 이동 · 오른손 드래그: 시선';
+    $('help').textContent = '왼쪽 드래그 이동 · 오른쪽 드래그 시선';
     $('lockhint').remove();
   }
   const active = () => document.body.classList.contains('playing');
@@ -13,6 +13,7 @@ export function createInput(canvas, view) {
   const keys = {};
   addEventListener('keydown', e => {
     if (!active()) return;
+    if (e.code === 'KeyE' && !e.repeat) onInteract?.();
     keys[e.code] = true;
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     hideHelp();
@@ -25,6 +26,7 @@ export function createInput(canvas, view) {
   const R = 55;
   const lookT = { id: null, x: 0, y: 0 };
   let mouseDrag = false;
+  let mouseAttack = false;
 
   canvas.addEventListener('pointerdown', e => {
     if (!active()) return;
@@ -33,6 +35,8 @@ export function createInput(canvas, view) {
       if (document.pointerLockElement !== canvas) {
         try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (_) {}
         mouseDrag = true; // 포인터 잠금이 막혀도 드래그로 회전
+      } else if (e.button === 0) {
+        mouseAttack = true; // 시선이 잠긴 상태에서 클릭 = 공격
       }
       return;
     }
@@ -64,7 +68,7 @@ export function createInput(canvas, view) {
   addEventListener('mousemove', e => {
     if (document.pointerLockElement === canvas || mouseDrag) view.look(e.movementX, e.movementY, 0.0035);
   });
-  addEventListener('mouseup', () => { mouseDrag = false; });
+  addEventListener('mouseup', () => { mouseDrag = false; mouseAttack = false; });
   document.addEventListener('pointerlockchange', () => {
     const locked = document.pointerLockElement === canvas;
     if (locked) mouseDrag = false;
@@ -83,6 +87,12 @@ export function createInput(canvas, view) {
   const dashBtn = $('dash');
   dashBtn.addEventListener('pointerdown', e => { e.preventDefault(); dashHeld = true; dashBtn.classList.add('on'); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) dashBtn.addEventListener(ev, () => { dashHeld = false; dashBtn.classList.remove('on'); });
+
+  let atkHeld = false;
+  const atkBtn = $('atk');
+  atkBtn.addEventListener('pointerdown', e => { e.preventDefault(); atkHeld = true; atkBtn.classList.add('on'); hideHelp(); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) atkBtn.addEventListener(ev, () => { atkHeld = false; atkBtn.classList.remove('on'); });
+  $('grab').addEventListener('pointerdown', e => { e.preventDefault(); onInteract?.(); });
 
   let helpShown = true;
   function hideHelp() {
@@ -110,5 +120,8 @@ export function createInput(canvas, view) {
     return { x: wx, z: wz, m: mag, r: !!(keys.ShiftLeft || keys.ShiftRight || dashHeld) };
   }
 
-  return { sample };
+  /** 공격 버튼을 누르고 있는지 (누르고 있으면 쿨다운마다 계속 휘두른다) */
+  const attacking = () => active() && (atkHeld || mouseAttack || !!keys.Space || !!keys.KeyJ);
+
+  return { sample, attacking };
 }

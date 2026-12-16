@@ -14,7 +14,7 @@ body{font:16px/1.4 "Noto Sans KR",system-ui,sans-serif;color:#1d2b36}
 #stick{position:fixed;width:130px;height:130px;margin:-65px 0 0 -65px;border-radius:50%;background:rgba(255,255,255,.28);border:3px solid rgba(255,255,255,.75);pointer-events:none;opacity:0;transition:opacity .15s}
 #knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.25)}
 #stick.on{opacity:1}
-#dash{position:fixed;right:28px;bottom:36px;width:84px;height:84px;border-radius:50%;border:0;background:#e8463a;color:#fff;font:700 16px "Noto Sans KR",sans-serif;box-shadow:0 5px 0 #a82a20;display:none;touch-action:none}
+#dash{position:fixed;right:138px;bottom:30px;width:72px;height:72px;border-radius:50%;border:0;background:#e8463a;color:#fff;font:700 16px "Noto Sans KR",sans-serif;box-shadow:0 5px 0 #a82a20;display:none;touch-action:none}
 #dash:active,#dash.on{transform:translateY(3px);box-shadow:0 2px 0 #a82a20}
 .touch #dash{display:block}
 #lockhint{position:fixed;top:32%;left:50%;transform:translate(-50%,-50%);font-weight:700;pointer-events:none;transition:opacity .3s;white-space:nowrap}
@@ -30,4 +30,29 @@ body{font:16px/1.4 "Noto Sans KR",system-ui,sans-serif;color:#1d2b36}
 #go:disabled{opacity:.6;cursor:default}
 #status{min-height:1.4em;text-align:center;font-size:14px;font-weight:500;color:#5a6b78}
 #status.err{color:#e8463a}
-body:not(.playing) #help,body:not(.playing) #lockhint,body:not(.playing) #dash{visibility:hidden}
+#hud .col{display:grid;gap:8px;justify-items:start}
+#vitals{display:grid;gap:5px;min-width:170px}
+#hpbar{position:relative;height:18px;border-radius:9px;background:#d5e2ea;overflow:hidden}
+#hpfill{position:absolute;inset:0;width:100%;background:linear-gradient(#4cd06a,#2fa84d);border-radius:9px;transition:width .15s}
+#hpbar.low #hpfill{background:linear-gradient(#ff6b5b,#e8463a)}
+#hptext{position:relative;display:block;text-align:center;font:700 12px/18px "Noto Sans KR",sans-serif;color:#1d2b36}
+#weapon{font-weight:700;font-size:14px}
+#weapon::before{content:'🗡 ';filter:grayscale(1)}
+#prompt{position:fixed;bottom:64px;left:50%;transform:translateX(-50%);font-weight:700;pointer-events:none;white-space:nowrap;display:none}
+#prompt kbd{display:inline-block;background:#e8463a;color:#fff;border-radius:5px;padding:0 7px;font:700 13px/20px system-ui}
+#prompt.on{display:block}
+.touch #prompt{display:none!important}
+#atk{position:fixed;right:26px;bottom:26px;width:96px;height:96px;border-radius:50%;border:0;background:#1d2b36;color:#fff;font:700 18px "Noto Sans KR",sans-serif;box-shadow:0 5px 0 #000;display:none;touch-action:none}
+#atk.on{transform:translateY(3px);box-shadow:0 2px 0 #000}
+#grab{position:fixed;right:22px;bottom:140px;padding:12px 18px;border-radius:16px;border:0;background:#ffd23a;color:#1d2b36;font:700 16px "Noto Sans KR",sans-serif;box-shadow:0 4px 0 #b8901a;display:none;touch-action:none}
+#grab:active{transform:translateY(2px);box-shadow:0 2px 0 #b8901a}
+.touch #atk{display:block}
+.touch #help{bottom:auto;top:calc(max(12px,env(safe-area-inset-top)) + 150px)}
+.touch #grab.on{display:block}
+#hurt{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(232,40,30,.55));opacity:0;transition:opacity .4s}
+#hurt.on{opacity:1;transition:none}
+#dead{position:fixed;top:40%;left:50%;transform:translate(-50%,-50%);display:none;text-align:center;color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.35);pointer-events:none}
+#dead b{display:block;font:400 44px "Black Han Sans",sans-serif}
+#dead span{font-weight:700}
+#dead.on{display:block}
+body:not(.playing) #help,body:not(.playing) #lockhint,body:not(.playing) #dash,body:not(.playing) #atk,body:not(.playing) #grab,body:not(.playing) #prompt,body:not(.playing) #vitals{visibility:hidden}
