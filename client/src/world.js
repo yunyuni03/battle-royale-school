@@ -1,8 +1,10 @@
-// 렌더러, 맵, 캐릭터 모양 (프로토타입과 같은 모습)
+// 렌더러, 맵, 캐릭터 모양 (프로토타입과 같은 모습). 무기/몹 모양은 models/ 폴더에 있다
 import * as THREE from 'three';
 import {
-  MAP, SCHOOL, TRACK, COURT, HOOPS, TREES, CRATES, LOW_WALLS, SHIRT_COLORS, WALK, WOLF, weaponOf,
+  MAP, SCHOOL, TRACK, COURT, HOOPS, TREES, CRATES, LOW_WALLS, SHIRT_COLORS, WALK, weaponOf,
 } from '@brs/shared';
+import { box, disposeTree, easeOut, mat } from './models/parts.js';
+import { createWeaponMesh, createWornArmor } from './models/weapons.js';
 
 // 예전 three.js(r128)와 같은 밝기로 맞추기
 const L = Math.PI;
@@ -43,17 +45,6 @@ export function createWorld(canvas) {
 
   return { renderer, scene, camera, sun, zone };
 }
-
-const matCache = new Map();
-const mat = c => {
-  if (!matCache.has(c)) matCache.set(c, new THREE.MeshLambertMaterial({ color: c }));
-  return matCache.get(c);
-};
-const box = (w, h, d, c) => {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c));
-  m.castShadow = m.receiveShadow = true;
-  return m;
-};
 
 function buildMap(scene) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(MAP * 2, MAP * 2), mat(0x9ccf6a));
@@ -184,8 +175,11 @@ export function createCharacter(scene, { name, color, isMe }) {
   slash.position.y = 0.06; slash.visible = false;
   root.add(slash);
 
+  // 입은 방어구 (부위별로 몸에 붙임)
+  const armor = createWornArmor({ head, torso, legL, legR });
+
   let walkT = 0;
-  let weaponKind = null, held = null;
+  let weaponKind = null, held = null, ranged = false;
   let swingT = 1, swingDur = 0.3, swingAim = 0;
   let dead = false, deadT = 0;
   return {
@@ -203,6 +197,8 @@ export function createCharacter(scene, { name, color, isMe }) {
     swing(aim, kind) {
       const w = weaponOf(kind);
       swingT = 0; swingAim = aim; swingDur = Math.min(0.32, w.cooldown * 0.8);
+      ranged = !!w.shot;
+      if (ranged) { swingDur = 0.22; slash.visible = false; return; } // 던지기/쏘기는 부채꼴 없이
       const arc = w.arc * Math.PI / 180;
       slash.geometry.dispose();
       slash.geometry = new THREE.RingGeometry(0.7, w.range, 24, 1, -Math.PI / 2 - arc / 2, arc);
@@ -210,6 +206,8 @@ export function createCharacter(scene, { name, color, isMe }) {
       slash.rotation.y = aim;
       slash.visible = true;
     },
+    /** 입은 방어구 부위 표시 (ARMOR bit 를 더한 값) */
+    setArmor(mask) { armor.set(mask); },
     setDead(v) { if (v !== dead) { dead = v; deadT = 0; } },
     /** 위치, 바라보는 방향, 속도로 모습 갱신 */
     update(x, z, facing, speed, dt) {
@@ -230,12 +228,13 @@ export function createCharacter(scene, { name, color, isMe }) {
         const t = swingT;
         face = swingAim;
         let yaw, pitch, ext;
-        if (t < 0.25) { const u = t / 0.25; yaw = 1.4 * u; pitch = -0.6 - 0.9 * u; ext = u; }
+        if (ranged) { yaw = 0; pitch = -1.55 + Math.sin(t * Math.PI) * 0.5; ext = 0; } // 앞으로 내밀었다 반동
+        else if (t < 0.25) { const u = t / 0.25; yaw = 1.4 * u; pitch = -0.6 - 0.9 * u; ext = u; }
         else if (t < 0.7) { const u = easeOut((t - 0.25) / 0.45); yaw = 1.4 - 3.0 * u; pitch = -1.5; ext = 1; }
         else { const u = (t - 0.7) / 0.3; yaw = -1.6 * (1 - u); pitch = -1.5 * (1 - u) + sw * u; ext = 1 - u; }
         armR.rotation.set(pitch, yaw, 0);
         if (held) held.rotation.x = Math.PI / 2 + ext * Math.PI / 2;
-        slashMat.opacity = t < 0.25 ? 0 : 0.45 * (1 - (t - 0.25) / 0.75);
+        if (!ranged) slashMat.opacity = t < 0.25 ? 0 : 0.45 * (1 - (t - 0.25) / 0.75);
         if (t >= 1) slash.visible = false;
       } else {
         armR.rotation.set(held ? -0.35 + sw * 0.5 : sw, 0, 0);
@@ -254,182 +253,11 @@ export function createCharacter(scene, { name, color, isMe }) {
       scene.remove(root);
       root.traverse(o => o.geometry?.dispose());
       tag.material.map.dispose(); tag.material.dispose();
-      ring.material.dispose(); slashMat.dispose();
+      ring.material.dispose(); slashMat.dispose(); armor.dispose();
     },
   };
 }
 
-const easeOut = t => 1 - (1 - t) * (1 - t);
-function disposeTree(o) { o.traverse(c => c.geometry?.dispose()); }
-
-// ---------- 무기 ----------
-/** 무기 모양 (손잡이가 원점, 칼날이 +y 방향) */
-export function createWeaponMesh(kind) {
-  const g = new THREE.Group();
-  const add = (m, x, y, z) => { m.position.set(x, y, z); g.add(m); return m; };
-  if (kind === 'katana') {
-    add(box(0.08, 0.36, 0.08, 0x1d1d24), 0, 0.02, 0);
-    add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 12), mat(0xd4a52a)), 0, 0.22, 0);
-    const blade = add(box(0.05, 1.25, 0.03, 0xe6edf2), 0, 0.86, 0);
-    blade.rotation.z = -0.05; // 살짝 휜 느낌
-    add(box(0.02, 1.2, 0.035, 0xffffff), 0.025, 0.86, 0);
-  } else if (kind === 'longsword') {
-    add(box(0.1, 0.36, 0.1, 0x6b4a33), 0, 0.02, 0);
-    add(box(0.14, 0.12, 0.14, 0xc9a640), 0, -0.2, 0);
-    add(box(0.6, 0.09, 0.12, 0x8c939a), 0, 0.24, 0);
-    add(box(0.16, 1.45, 0.05, 0xcfd7de), 0, 1.0, 0);
-    const tip = add(new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.22, 4), mat(0xcfd7de)), 0, 1.83, 0);
-    tip.rotation.y = Math.PI / 4; tip.scale.z = 0.35;
-  } else {
-    // 몽둥이: 아래가 가늘고 위가 굵은 나무
-    add(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.07, 1.15, 8), mat(0x9a6a3c)), 0, 0.5, 0);
-    add(new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.155, 0.08, 8), mat(0x5e3d22)), 0, 0.82, 0);
-    add(new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.2, 8), mat(0x3d2a1c)), 0, 0.02, 0);
-  }
-  g.traverse(m => { if (m.isMesh) m.castShadow = true; });
-  return g;
-}
-
-const ITEM_GLOW = { katana: 0xff5b5b, longsword: 0x58b4ff, club: 0xffb547 };
-
-/** 땅에 떨어진 무기: 빙글빙글 돌며 반짝이는 링 */
-export function createItemView(scene, kind, x, z) {
-  const root = new THREE.Group();
-  const spin = new THREE.Group();
-  const w = createWeaponMesh(kind);
-  w.rotation.z = Math.PI / 2; w.position.x = 0.7; // 가운데를 축으로 눕힘
-  spin.add(w);
-  spin.scale.setScalar(1.3);
-  spin.position.y = 0.45;
-  const glowMat = new THREE.MeshBasicMaterial({ color: ITEM_GLOW[kind] ?? 0xffffff, transparent: true, opacity: 0.6, depthWrite: false });
-  const glow = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.8, 32), glowMat);
-  glow.rotation.x = -Math.PI / 2; glow.position.y = 0.04;
-  root.add(spin, glow);
-  root.position.set(x, 0, z);
-  scene.add(root);
-  const phase = Math.random() * 6;
-  return {
-    kind,
-    update(t) {
-      spin.rotation.y = t * 1.2 + phase;
-      spin.position.y = 0.45 + Math.sin(t * 2.4 + phase) * 0.08;
-      glowMat.opacity = 0.45 + Math.sin(t * 3 + phase) * 0.2;
-    },
-    dispose() { scene.remove(root); disposeTree(root); glowMat.dispose(); },
-  };
-}
-
-// ---------- 늑대 ----------
-function barSprite(color) {
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ color, depthTest: false, transparent: true }));
-  s.center.set(0, 0.5);
-  s.renderOrder = 11;
-  return s;
-}
-
-export function createWolf(scene) {
-  // 맞았을 때 하얗게 번쩍이도록 늑대마다 재질을 따로 쓴다
-  const mats = [];
-  const m = c => { const x = new THREE.MeshLambertMaterial({ color: c }); mats.push(x); return x; };
-  const fur = m(0x7d8691), light = m(0xc4cad0), dark = m(0x3b4048);
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffd23a }); mats.push(eyeMat);
-  const part = (w, h, d, material, x, y, z) => {
-    const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
-    p.position.set(x, y, z); p.castShadow = true; return p;
-  };
-
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  body.add(part(0.7, 0.55, 1.3, fur, 0, 0.78, 0));
-  body.add(part(0.56, 0.2, 1.0, light, 0, 0.5, 0.05));
-  const head = new THREE.Group(); head.position.set(0, 1.0, 0.75);
-  head.add(part(0.5, 0.46, 0.5, fur, 0, 0.05, 0.05));
-  head.add(part(0.28, 0.22, 0.38, light, 0, -0.05, 0.45));
-  head.add(part(0.1, 0.08, 0.06, dark, 0, 0.03, 0.65));
-  const earL = part(0.13, 0.24, 0.08, fur, -0.15, 0.36, -0.05), earR = earL.clone(); earR.position.x = 0.15;
-  earL.rotation.z = 0.2; earR.rotation.z = -0.2;
-  head.add(earL, earR);
-  head.add(part(0.08, 0.07, 0.04, eyeMat, -0.13, 0.12, 0.31), part(0.08, 0.07, 0.04, eyeMat, 0.13, 0.12, 0.31));
-  body.add(head);
-  const tail = part(0.14, 0.14, 0.62, fur, 0, 0.92, -0.9); tail.rotation.x = 0.5;
-  body.add(tail);
-  const legs = [[-0.22, 0.45], [0.22, 0.45], [-0.22, -0.45], [0.22, -0.45]].map(([x, z]) => {
-    const pivot = new THREE.Group(); pivot.position.set(x, 0.55, z);
-    pivot.add(part(0.16, 0.55, 0.16, fur, 0, -0.27, 0));
-    body.add(pivot);
-    return pivot;
-  });
-  root.add(body);
-
-  // 체력바 (맞았을 때만 보임)
-  const hpGroup = new THREE.Group(); hpGroup.position.y = 1.9; hpGroup.visible = false;
-  const bg = barSprite(0x1d2b36); bg.scale.set(1.24, 0.2, 1); bg.position.x = -0.62;
-  const fill = barSprite(0xe8463a); fill.scale.set(1.16, 0.12, 1); fill.position.x = -0.58; fill.renderOrder = 12;
-  hpGroup.add(bg, fill);
-  root.add(hpGroup);
-
-  root.scale.setScalar(1.2);
-  root.visible = false;
-  scene.add(root);
-
-  let walkT = 0, flash = 0, biteT = 1, deadT = 0, lastMode = -1, lastHp = -1, lastBite = -1, alpha = 1;
-  return {
-    root,
-    /** w: {hp, mode, bite}  s: 보간된 {x, z, facing, speed} — 맞은 양을 돌려준다 */
-    update(w, s, dt) {
-      let damage = 0;
-      if (lastHp >= 0 && w.hp < lastHp) { damage = lastHp - w.hp; flash = 1; }
-      if (lastBite >= 0 && w.bite !== lastBite) biteT = 0;
-      lastHp = w.hp; lastBite = w.bite;
-      if (w.mode !== lastMode) {
-        if (w.mode === 2) deadT = 0;
-        if (lastMode === 2 || lastMode === -1) { alpha = 0; } // 새로 나타남
-        lastMode = w.mode;
-      }
-      root.visible = true;
-      root.position.set(s.x, 0, s.z);
-      body.rotation.y = s.facing;
-
-      const dead = w.mode === 2;
-      const speed = dead ? 0 : s.speed;
-      walkT += dt * speed * 3.2;
-      const k = Math.min(1, speed / 2);
-      const sw = Math.sin(walkT) * 0.6 * k;
-      legs[0].rotation.x = sw; legs[3].rotation.x = sw;
-      legs[1].rotation.x = -sw; legs[2].rotation.x = -sw;
-      tail.rotation.y = Math.sin(walkT * 0.5 + performance.now() / 300) * 0.3;
-      eyeMat.color.setHex(w.mode === 1 ? 0xff3b30 : 0xffd23a);
-
-      biteT = Math.min(1, biteT + dt / 0.25);
-      head.position.z = 0.75 + Math.sin(biteT * Math.PI) * 0.3;
-      head.rotation.x = Math.sin(biteT * Math.PI) * 0.3;
-
-      flash = Math.max(0, flash - dt * 6);
-      for (const x of mats) if (x.emissive) x.emissive.setScalar(flash * 0.8);
-
-      if (dead) {
-        deadT += dt;
-        body.rotation.z = Math.min(1, deadT / 0.3) * Math.PI / 2;
-        body.position.y = Math.min(1, deadT / 0.3) * 0.35;
-        alpha = deadT > 1.2 ? Math.max(0, 1 - (deadT - 1.2) / 0.6) : 1;
-      } else {
-        body.rotation.z = 0; body.position.y = 0;
-        alpha = Math.min(1, alpha + dt * 2);
-      }
-      body.scale.setScalar(0.4 + 0.6 * alpha);
-      root.visible = alpha > 0.01;
-
-      hpGroup.visible = !dead && w.hp < WOLF.hp;
-      fill.scale.x = 1.16 * Math.max(0, w.hp / WOLF.hp);
-      return damage;
-    },
-    dispose() {
-      scene.remove(root); disposeTree(root);
-      for (const x of mats) x.dispose();
-      bg.material.dispose(); fill.material.dispose();
-    },
-  };
-}
 
 // ---------- 떠오르는 피해 숫자 ----------
 export function createPopups(scene) {

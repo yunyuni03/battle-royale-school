@@ -19,7 +19,7 @@ export function lerpAngle(a, b, f) {
 export function createServerClock() {
   let offset = null, lastServer = -1;
   /** 이번 상태의 서버 시각(ms)을 내 컴퓨터 시각으로 바꾼다 (새 틱이 아니면 null) */
-  return function toLocal(serverMs) {
+  function toLocal(serverMs) {
     const now = performance.now();
     if (!(serverMs > 0)) return now; // 시각을 안 보내는 서버(구버전)면 도착 시각 사용
     if (serverMs === lastServer) return null;
@@ -29,7 +29,10 @@ export function createServerClock() {
     if (offset === null || off < offset || off - offset > 1000) offset = off;
     else offset += (off - offset) * 0.02;
     return serverMs + offset;
-  };
+  }
+  /** 지금 서버 시각 추정(ms). 날아가는 탄 위치 계산용 */
+  toLocal.serverNow = () => performance.now() - (offset ?? performance.now());
+  return toLocal;
 }
 
 /** 보간할 대상 하나: { player(서버 데이터), snaps(위치 기록) } */
