@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#7fc4e8">
+<title>배틀로얄 고등학교</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div class="col">
+    <div class="pill" id="title">배틀로얄 고등학교<small>혼자 하기</small></div>
+    <div class="pill" id="vitals">
+      <div id="hpbar"><i id="hpfill"></i><span id="hptext">100</span></div>
+      <div id="slots"><div id="slot0"></div><div id="slot1"></div></div>
+      <div id="armor"></div>
+    </div>
+  </div>
+  <div class="pill" id="stats">자기장 <b id="zone">0:60</b><br><span id="pos">0, 0</span></div>
+</div>
+<div class="pill" id="help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 이동 · <kbd>Shift</kbd> 달리기 · <kbd>E</kbd> 줍기 · <kbd>1</kbd><kbd>2</kbd> 무기 바꾸기 · <kbd>클릭</kbd>/<kbd>Space</kbd> 공격 · 마우스로 시선</div>
+<div class="pill" id="prompt"><kbd>E</kbd> <span id="promptname"></span></div>
+<div id="hurt"></div>
+<div id="dead"><b>쓰러졌어요!</b><span id="deadtime">3초 뒤 다시 일어나요</span></div>
+<div class="pill" id="lockhint">화면을 클릭하면 마우스로 시선 이동 (ESC 해제)</div>
+<div id="stick"><div id="knob"></div></div>
+<button id="dash" aria-label="달리기">달리기</button>
+<button id="atk" aria-label="공격">공격</button>
+<button id="grab" aria-label="줍기">줍기</button>
+<div id="slotbtns"><button id="slotbtn0" aria-label="1번 무기">1</button><button id="slotbtn1" aria-label="2번 무기">2</button></div>
+
+<div id="lobby">
+  <div id="join">
+    <h1>배틀로얄 고등학교</h1>
+    <p class="desc">학교를 돌아다니며 무기를 줍고, 몹을 쓰러뜨려 더 좋은 무기를 얻어 보세요.</p>
+    <button id="start" type="button">시작하기</button>
+  </div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
