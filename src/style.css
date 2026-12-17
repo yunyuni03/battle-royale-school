@@ -57,7 +57,37 @@ body{font:16px/1.4 "Noto Sans KR",system-ui,sans-serif;color:#1d2b36}
 #dead b{display:block;font:400 44px "Black Han Sans",sans-serif}
 #dead span{font-weight:700}
 #dead.on{display:block}
-body:not(.playing) #help,body:not(.playing) #lockhint,body:not(.playing) #dash,body:not(.playing) #atk,body:not(.playing) #grab,body:not(.playing) #prompt,body:not(.playing) #slotbtns,body:not(.playing) #vitals{visibility:hidden}
+body:not(.playing) #mission,body:not(.playing) #minimap,body:not(.playing) #guide,body:not(.playing) #help,body:not(.playing) #lockhint,body:not(.playing) #dash,body:not(.playing) #atk,body:not(.playing) #grab,body:not(.playing) #prompt,body:not(.playing) #slotbtns,body:not(.playing) #vitals{visibility:hidden}
 #armor{display:flex;gap:4px}
 #armor i{font:700 11px/18px "Noto Sans KR",sans-serif;font-style:normal;padding:0 6px;border-radius:6px;background:#eef2f5;color:#b3bec7}
 #armor i.on{background:#8fb4d9;color:#fff}
+
+/* ---------- 미션, 미니맵, 튜토리얼 안내 ---------- */
+#hud .col.right{display:flex;flex-direction:row-reverse;align-items:flex-start;gap:8px}
+#minimap{width:min(110px,24vmin);height:min(110px,24vmin);border-radius:12px;border:3px solid rgba(255,255,255,.92);box-shadow:0 3px 0 rgba(0,0,0,.15)}
+#mission{font-weight:700;font-size:14px;padding:6px 12px}
+#mission b{color:#e8463a}
+#missionname{display:inline-block;background:#1d2b36;color:#fff;border-radius:6px;padding:0 6px;margin-right:4px;font-size:12px}
+#guide{position:fixed;top:calc(max(12px,env(safe-area-inset-top)) + 4px);left:50%;transform:translateX(-50%);max-width:min(440px,42vw);text-align:center;font-weight:500;font-size:14px;line-height:1.45;pointer-events:none;display:none;border:2px solid #ffd23a}
+#guide.on{display:block;animation:guideIn .35s ease-out}
+#guide b{color:#e8463a}
+#guide small{color:#5a6b78;font-size:13px}
+#guide kbd{display:inline-block;background:#1d2b36;color:#fff;border-radius:5px;padding:0 6px;font:700 13px/20px system-ui}
+@keyframes guideIn{from{opacity:0;transform:translate(-50%,-8px)}}
+@media (orientation:portrait){#guide{top:calc(max(12px,env(safe-area-inset-top)) + 200px);max-width:86vw}}
+/* 버튼 강조: 반짝이는 테두리 + 위에 '눌러요!' 말풍선 */
+#grab.pulse,#atk.pulse{animation:pulse 0.9s ease-in-out infinite}
+#grab.pulse::after,#atk.pulse::after{content:'눌러요! ▶';position:absolute;right:calc(100% + 10px);top:50%;transform:translateY(-50%);background:#e8463a;color:#fff;font:700 13px/1 "Noto Sans KR",sans-serif;padding:6px 9px;border-radius:9px;white-space:nowrap;animation:bob .6s ease-in-out infinite alternate}
+#prompt.pulse{animation:pulse 0.9s ease-in-out infinite}
+@keyframes pulse{0%,100%{outline:4px solid rgba(255,210,58,0);outline-offset:2px}50%{outline:4px solid rgba(255,90,60,.95);outline-offset:6px}}
+@keyframes bob{to{margin-right:6px}}
+#toast{position:fixed;top:30%;left:50%;transform:translate(-50%,-50%);font:400 36px "Black Han Sans",sans-serif;color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.35);pointer-events:none;opacity:0;white-space:nowrap}
+#toast.on{animation:toast 2.2s ease-out forwards}
+@keyframes toast{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}12%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}20%{transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0}}
+#clear{position:fixed;inset:0;z-index:10;display:none;place-content:center;justify-items:center;gap:10px;background:rgba(29,43,54,.55);color:#fff;text-align:center;touch-action:auto}
+#clear.on{display:grid}
+#clear b{font:400 52px/1.1 "Black Han Sans",sans-serif;color:#ffd23a;text-shadow:0 4px 0 rgba(0,0,0,.35)}
+#clear span{font-weight:700}
+#again{margin-top:8px;font:700 18px "Noto Sans KR",sans-serif;padding:12px 28px;border:0;border-radius:14px;background:#e8463a;color:#fff;box-shadow:0 4px 0 #a82a20;cursor:pointer}
+#atk.pulse::after{content:'눌러요! ▼';right:auto;left:50%;top:auto;bottom:calc(100% + 12px);transform:translateX(-50%);animation-name:bobUp}
+@keyframes bobUp{to{margin-bottom:6px}}

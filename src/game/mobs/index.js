@@ -1,6 +1,6 @@
 // 몹 관리: 만들기, 맞기, 쓰러지면 무기 떨어뜨리기, 다시 나타나기, 매 틱 움직이기.
 // 몹마다 다른 공격 방식은 kinds/ 폴더에, 공통 도우미는 brain.js 에 있다.
-import { MOB_HOMES, MOB_MODE, RADIUS, mobOf, collideCircle } from '../../rules/index.js';
+import { MOB_MODE, RADIUS, mobOf, collideCircle } from '../../rules/index.js';
 import { createMob } from '../entities.js';
 import { turnTo, pushApart } from '../geometry.js';
 import { BEHAVIORS } from './kinds/index.js';
@@ -24,8 +24,9 @@ export function createMobs(game) {
     return id;
   }
 
-  function spawnAll() {
-    for (const h of MOB_HOMES) add(h.kind, h);
+  /** 레벨의 몹과 보스를 놓는다. list: [{kind, x, z}] */
+  function spawnAll(list) {
+    for (const h of list) add(h.kind, h);
   }
 
   /** 몹이 맞음. from: 때린 위치(밀려날 방향), by: 때린 플레이어, knockback 음수면 끌려옴, flinch: 멈칫하는지 */
@@ -33,21 +34,22 @@ export function createMobs(game) {
     const m = game.state.mobs.get(id), ai = ais.get(id);
     if (!m || !ai || m.mode === MOB_MODE.DEAD) return;
     m.hp = Math.max(0, m.hp - dmg);
-    if (from) {
+    if (from && !ai.def.stationary) {
       const dx = m.x - from.x, dz = m.z - from.z;
       const l = Math.hypot(dx, dz) || 1;
       ai.kx = dx / l * knockback * 8; ai.kz = dz / l * knockback * 8;
     }
     if (flinch) ai.stunUntil = Math.max(ai.stunUntil, game.now + 0.25 + stun);
     if (stun > 0) ai.pending = null; // 크게 멈칫하면 준비하던 공격이 취소된다
-    if (by && game.state.players.has(by)) ai.target = by; // 때린 사람을 쫓아간다
+    if (by && game.state.players.has(by) && !ai.def.stationary) ai.target = by; // 때린 사람을 쫓아간다
     if (m.hp <= 0) {
       m.mode = MOB_MODE.DEAD;
       ai.respawnAt = game.now + ai.def.respawn;
       ai.target = null; ai.pending = null;
       // 몹마다 정해진 무기를 항상 떨어뜨린다
       if (ai.def.drop) game.items.add(ai.def.drop, m.x, m.z, undefined, game.items.DROP_LIFETIME);
-    } else {
+      game.mission?.mobDied(id, m);
+    } else if (!ai.def.stationary) {
       m.mode = MOB_MODE.CHASE;
     }
   }
@@ -59,6 +61,14 @@ export function createMobs(game) {
       if (now >= ai.respawnAt) {
         m.x = ai.home.x; m.z = ai.home.z; m.hp = def.hp; m.mode = MOB_MODE.ROAM;
         ai.target = null; ai.idleUntil = now + 1; ai.pending = null; ai.kx = ai.kz = 0;
+      }
+      return;
+    }
+
+    // 보스처럼 가만히 있는 몹: 움직이지 않고, 플레이어가 몸을 뚫고 지나가지 못하게만 한다
+    if (def.stationary) {
+      for (const p of game.state.players.values()) {
+        if (p.hp > 0) pushApart(p, m, def.radius + RADIUS);
       }
       return;
     }
