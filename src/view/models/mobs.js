@@ -216,4 +216,28 @@ export function buildReaper(m) {
   };
 }
 
-export const MOB_BUILDERS = { wolf: buildWolf, raider: buildRaider, mage: buildMage, werewolf: buildWerewolf, reaper: buildReaper };
+// ---------- 보스 (미션 목표): 가만히 서 있는 새하얀 덩치 ----------
+export function buildBoss(m) {
+  const white = m(0xffffff), shade = m(0xe9eef2);
+  const eye = m(0x9aa6b0, { basic: true });
+  const body = new THREE.Group();
+  const torso = new THREE.Group(); body.add(torso);
+  torso.add(part(1.5, 1.6, 1.1, white, 0, 1.5, 0));
+  torso.add(part(1.2, 0.3, 0.9, shade, 0, 0.62, 0));
+  const head = part(1.05, 0.95, 0.95, white, 0, 2.85, 0.05); torso.add(head);
+  head.add(part(0.16, 0.12, 0.04, eye, -0.22, 0.05, 0.49), part(0.16, 0.12, 0.04, eye, 0.22, 0.05, 0.49));
+  const armL = limb(0.42, 1.3, 0.42, white, -0.98, 2.15, 0), armR = limb(0.42, 1.3, 0.42, white, 0.98, 2.15, 0);
+  torso.add(armL, armR);
+  body.add(part(0.5, 0.7, 0.5, shade, -0.38, 0.35, 0), part(0.5, 0.7, 0.5, shade, 0.38, 0.35, 0));
+  return {
+    body, barY: 4.6, scale: 1.25, eyes: [eye], walkScale: 0,
+    animate(a) {
+      // 숨쉬듯 천천히 들썩
+      const b = Math.sin(a.time * 2);
+      torso.position.y = b * 0.04;
+      armL.rotation.z = -0.12 - b * 0.04; armR.rotation.z = 0.12 + b * 0.04;
+    },
+  };
+}
+
+export const MOB_BUILDERS = { boss: buildBoss, wolf: buildWolf, raider: buildRaider, mage: buildMage, werewolf: buildWerewolf, reaper: buildReaper };

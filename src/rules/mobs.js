@@ -41,6 +41,12 @@ export const MOBS = {
     scythe: { range: 2.4, damage: 22, cooldown: 1.5, windup: 0.4 },
     chain: { min: 3.5, range: 8, width: 0.9, damage: 12, cooldown: 5, windup: 0.6, pullTo: 1.8 },
   },
+  // 미션 목표: 움직이지도 공격하지도 않는 새하얀 몹. 레벨 파일(src/levels/)에서 위치를 정한다
+  // stationary: 제자리에 가만히 있음 (밀리지도 않음), respawn Infinity: 다시 나타나지 않음
+  boss: {
+    name: '보스', tier: 0, boss: true, stationary: true, radius: 0.9, hp: 200, walk: 0, run: 0,
+    aggro: 0, leash: Infinity, roam: 0, respawn: Infinity, drop: null,
+  },
 };
 export const MOB_KINDS = Object.keys(MOBS);
 export const mobOf = kind => MOBS[kind] || MOBS.wolf;

@@ -4,8 +4,9 @@ import * as THREE from 'three';
 import { MOB_ACT, MOB_MODE, mobOf } from '../rules/index.js';
 import { MOB_BUILDERS } from './models/mobs.js';
 import { barSprite, disposeTree } from './models/parts.js';
+import { createBossMarker } from './bossMarker.js';
 
-const TIER_COLOR = { 1: 0xe8463a, 2: 0xff9f1a, 3: 0xa64dff }; // 체력바 색으로 단계 표시
+const TIER_COLOR = { 0: 0xffffff, 1: 0xe8463a, 2: 0xff9f1a, 3: 0xa64dff }; // 체력바 색으로 단계 표시
 
 export function createMobView(scene, kind) {
   const def = mobOf(kind);
@@ -43,6 +44,9 @@ export function createMobView(scene, kind) {
   const puff = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), puffMat);
   puff.position.y = 1.2; puff.visible = false;
   scene.add(puff);
+
+  // 보스: 머리 위 화살표
+  const marker = def.boss ? createBossMarker(scene, model.barY + 0.2) : null;
 
   root.scale.setScalar(model.scale);
   root.visible = false;
@@ -112,6 +116,7 @@ export function createMobView(scene, kind) {
       model.body.scale.setScalar(0.4 + 0.6 * alpha);
       root.visible = alpha > 0.01;
 
+      marker?.update(s.x, s.z, time, !dead);
       hpGroup.visible = !dead && mob.hp < def.hp;
       fill.scale.x = 1.16 * Math.max(0, mob.hp / def.hp);
       return damage;
@@ -121,6 +126,7 @@ export function createMobView(scene, kind) {
       for (const x of mats) x.dispose();
       bg.material.dispose(); fill.material.dispose(); puffMat.dispose();
       chain?.material.dispose();
+      marker?.dispose();
     },
   };
 }

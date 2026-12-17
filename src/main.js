@@ -1,12 +1,16 @@
 // 시작점: 시작 화면, 게임 루프(고정 틱 계산 + 매 프레임 그리기), 카메라.
 // 게임 계산은 game/, 그리기는 view/, 화면 위 정보는 hud.js, 조작은 input.js 에 있다.
-import { TICK_DT, zoneRadius, weaponOf, findPickup, autoTarget } from './rules/index.js';
+import { TICK_DT, MOB_MODE, zoneRadius, weaponOf, findPickup, autoTarget } from './rules/index.js';
 import { createGame } from './game/game.js';
 import { createWorld, createCharacter, createPopups } from './view/world.js';
 import { createGameView } from './view/gameView.js';
 import { createSmoother } from './view/smoothing.js';
 import { createHud } from './hud.js';
 import { createInput } from './input.js';
+import { createMinimap } from './minimap.js';
+import { createTutorial } from './tutorial.js';
+import { createMissionHud } from './missionHud.js';
+import { CURRENT_LEVEL } from './levels/index.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('c');
@@ -31,6 +35,10 @@ const popups = createPopups(scene);
 const gameView = createGameView(scene, popups);
 const smoother = createSmoother();
 const hud = createHud();
+const minimap = createMinimap();
+const missionHud = createMissionHud(CURRENT_LEVEL);
+const tutorial = createTutorial({ enabled: CURRENT_LEVEL.tutorial, goal: CURRENT_LEVEL.goal });
+$('lobbygoal').textContent = CURRENT_LEVEL.goal ? `${CURRENT_LEVEL.name} 미션: ${CURRENT_LEVEL.goal}` : '';
 
 const input = createInput(canvas, view, {
   onInteract: () => game?.player.hp > 0 && game.interact(),
@@ -38,7 +46,7 @@ const input = createInput(canvas, view, {
 });
 
 function startGame() {
-  game = createGame(gameView.handlers);
+  game = createGame(gameView.handlers, { level: CURRENT_LEVEL });
   const p = game.player;
   myChar = createCharacter(scene, { name: '나', color: p.color, isMe: true });
   camFocus.x = p.x; camFocus.z = p.z;
@@ -101,6 +109,11 @@ function frame(now) {
     tryAttack(now, p);
     const near = self.hp > 0 ? findPickup({ x: p.x, z: p.z, armor: self.armor }, game.state.items)?.[1] : null;
     hud.update(self, near, dt);
+    tutorial.update(self, near, dt);
+    missionHud.update(game.mission, dt);
+    const bosses = [];
+    for (const [id, m] of game.state.mobs) if (m.kind === 'boss' && m.mode !== MOB_MODE.DEAD && game.isBoss(id)) bosses.push(m);
+    minimap.update(p, bosses, t);
     myChar.update(p.x, p.z, p.facing, p.speed, dt);
 
     const zt = game.state.zoneTime;

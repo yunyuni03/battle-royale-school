@@ -19,9 +19,16 @@
       <div id="slots"><div id="slot0"></div><div id="slot1"></div></div>
       <div id="armor"></div>
     </div>
+    <div class="pill" id="mission"><span id="missionname"></span> 보스 처치 <b id="missioncount">0 / 0</b></div>
   </div>
-  <div class="pill" id="stats">자기장 <b id="zone">0:60</b><br><span id="pos">0, 0</span></div>
+  <div class="col right">
+    <div class="pill" id="stats">자기장 <b id="zone">0:60</b><br><span id="pos">0, 0</span></div>
+    <canvas id="minimap" aria-label="미니맵"></canvas>
+  </div>
 </div>
+<div class="pill" id="guide"></div>
+<div id="toast"></div>
+<div id="clear"><b>미션 클리어!</b><span id="cleartime"></span><button id="again" type="button">다시 하기</button></div>
 <div class="pill" id="help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 이동 · <kbd>Shift</kbd> 달리기 · <kbd>E</kbd> 줍기 · <kbd>1</kbd><kbd>2</kbd> 무기 바꾸기 · <kbd>클릭</kbd>/<kbd>Space</kbd> 공격 · 마우스로 시선</div>
 <div class="pill" id="prompt"><kbd>E</kbd> <span id="promptname"></span></div>
 <div id="hurt"></div>
@@ -37,6 +44,7 @@
   <div id="join">
     <h1>배틀로얄 고등학교</h1>
     <p class="desc">학교를 돌아다니며 무기를 줍고, 몹을 쓰러뜨려 더 좋은 무기를 얻어 보세요.</p>
+    <p class="desc" id="lobbygoal"></p>
     <button id="start" type="button">시작하기</button>
   </div>
 </div>

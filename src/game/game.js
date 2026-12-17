@@ -10,6 +10,8 @@ import { createItems } from './items.js';
 import { createCombat } from './combat.js';
 import { createMobs } from './mobs/index.js';
 import { createFire } from './fire.js';
+import { createMission } from './mission.js';
+import { CURRENT_LEVEL } from '../levels/index.js';
 
 /** 플레이어(나)의 id. 몹과 탄 코드는 여러 대상을 다룰 수 있게 Map 으로 되어 있어서 id 가 필요하다 */
 export const PLAYER_ID = 'me';
@@ -18,8 +20,9 @@ export const PLAYER_ID = 'me';
  * 새 게임을 만든다.
  * on: 화면에 알릴 콜백 { onItemAdd, onItemRemove, onMobAdd, onShotAdd, onShotRemove, onFireAdd, onFireRemove }
  *     (모두 (id, 물체) 를 받는다. 게임을 만드는 순간 놓이는 아이템/몹도 알려준다)
+ * opts.level: 할 레벨 (levels/index.js 의 loadLevel 결과). 없으면 지금 레벨(1단계)
  */
-export function createGame(on = {}) {
+export function createGame(on = {}, { level = CURRENT_LEVEL } = {}) {
   const game = {
     state: {
       players: new Map(),
@@ -39,6 +42,7 @@ export function createGame(on = {}) {
   game.combat = createCombat(game);
   game.mobs = createMobs(game);
   game.fire = createFire(game);
+  game.mission = createMission(game, level);
 
   // 나
   const player = createPlayer();
@@ -48,7 +52,8 @@ export function createGame(on = {}) {
   game.extra.set(PLAYER_ID, { nextAttack: 0, lastHurt: -99, respawnAt: 0, regen: 0 });
 
   game.items.spawnAll();
-  game.mobs.spawnAll();
+  game.mobs.spawnAll(level.mobs);
+  game.mission.spawn();
 
   /** 한 틱 진행. input: { x, z (이동 방향), m (세기 0~1), r (달리기) } */
   function tick(input) {
@@ -95,6 +100,12 @@ export function createGame(on = {}) {
     interact() { game.items.pickup(PLAYER_ID); },
     /** 공격. aim: 방향(라디안), dist: 불덩이가 떨어질 거리 (조준한 대상까지) */
     attack(aim, dist) { game.combat.attack(PLAYER_ID, { aim, dist }); },
+    /** 미션 진행 상황 { total, killed, cleared, clearTime } (읽기용) */
+    mission: game.mission.state,
+    /** 레벨 정보 { name, goal, tutorial } */
+    level,
+    /** 이 몹이 미션 보스인지 */
+    isBoss: id => game.mission.isBoss(id),
     /** 1번/2번 무기 칸으로 바꿔 들기 (0 또는 1) */
     selectSlot(n) { game.items.selectSlot(PLAYER_ID, n); },
     /** 테스트와 개발용: 내부 모듈 (items, combat, mobs, fire, now...) */

@@ -1,11 +1,15 @@
 // 게임 계산(src/game)을 화면 없이 돌려서 규칙이 맞는지 확인한다. 실행: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, PLAYER_ID } from '../src/game/game.js';
+import { createGame as createLevelGame, PLAYER_ID } from '../src/game/game.js';
+import { FREE_PLAY, TUTORIAL, loadLevel } from '../src/levels/index.js';
 import {
   TICK_DT, SOLIDS, MAP, RADIUS, PLAYER_HP, WEAPONS, MOBS, WEAPON_SPAWNS, ARMOR_SPAWNS, ARMOR, FIRE_ZONES,
-  stepPlayer,
+  MOB_MODE, stepPlayer,
 } from '../src/rules/index.js';
+
+// 대부분의 테스트는 모든 몹이 있는 자유 모드에서 확인한다
+const createGame = (on) => createLevelGame(on, { level: FREE_PLAY });
 
 const STAND = { x: 0, z: 0, m: 0, r: false };
 
@@ -253,4 +257,49 @@ test('화염 완드는 불 장판을 깔고, 장판 안의 몹은 겹쳐도 0.5�
   const hp = m.hp; run(g, 0.7);
   assert.equal(m.hp, hp, '꺼진 뒤에는 피해 없음');
   assert.equal(p.hp, PLAYER_HP, '내 장판에 나는 안 다침');
+});
+
+// ---------- 미션 (1단계) ----------
+
+test('레벨 파일의 [가로, 세로] 좌표는 화면 위치 표시와 같다 (세로 = -z)', () => {
+  const lv = loadLevel({ bosses: [[5, 10]], mobs: [['wolf', -3, -7]] });
+  assert.deepEqual(lv.bosses[0], { kind: 'boss', x: 5, z: -10 });
+  assert.deepEqual(lv.mobs[0], { kind: 'wolf', x: -3, z: 7 });
+});
+
+test('1단계: 보스 2마리와 호위 늑대가 놓이고, 바닥 무기도 그대로 있다', () => {
+  const g = createLevelGame({}, { level: TUTORIAL });
+  const kinds = [...g.state.mobs.values()].map(m => m.kind);
+  assert.equal(kinds.filter(k => k === 'boss').length, 2);
+  assert.ok(kinds.every(k => k === 'boss' || k === 'wolf'), '튜토리얼은 늑대만');
+  assert.equal(g.mission.total, 2);
+  assert.equal(g.state.items.size, WEAPON_SPAWNS.length + ARMOR_SPAWNS.length);
+});
+
+test('보스는 맞아도 움직이지 않고, 다시 나타나지 않으며, 다 쓰러뜨리면 미션 클리어', () => {
+  const g = createLevelGame({}, { level: loadLevel({ bosses: [[0, -20], [10, -20]], mobs: [] }) });
+  const bosses = [...g.state.mobs].filter(([, m]) => m.kind === 'boss');
+  const [id, boss] = bosses[0];
+  const x0 = boss.x, z0 = boss.z;
+  g.internals.mobs.hurt(id, 10, { from: { x: x0 - 1, z: z0 }, by: PLAYER_ID, knockback: 3 });
+  run(g, 2);
+  assert.equal(boss.x, x0); assert.equal(boss.z, z0);
+  assert.equal(g.mission.killed, 0);
+
+  g.internals.mobs.hurt(id, 9999, { by: PLAYER_ID });
+  assert.equal(g.mission.killed, 1);
+  assert.equal(g.mission.cleared, false);
+  run(g, 120);
+  assert.equal(boss.mode, MOB_MODE.DEAD, '보스는 다시 나타나지 않음');
+
+  g.internals.mobs.hurt(bosses[1][0], 9999, { by: PLAYER_ID });
+  assert.equal(g.mission.cleared, true);
+});
+
+test('보스 몸을 뚫고 지나갈 수 없다', () => {
+  const g = createLevelGame({}, { level: loadLevel({ bosses: [[0, -14]], mobs: [] }) });
+  const boss = [...g.state.mobs.values()][0];
+  g.player.x = boss.x; g.player.z = boss.z + 3;
+  run(g, 2, { input: { x: 0, z: -1, m: 1, r: false } });
+  assert.ok(Math.hypot(g.player.x - boss.x, g.player.z - boss.z) >= MOBS.boss.radius + RADIUS - 0.05);
 });
