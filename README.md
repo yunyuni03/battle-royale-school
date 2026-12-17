@@ -100,7 +100,21 @@ npm run dev   # 서버와 화면을 같이 실행
 
 ## 인터넷에 올리기 (배포)
 
-서버 하나가 게임 화면과 게임 서버를 함께 제공하도록 만들어 두었어요. 아래 둘 중 하나만 하면 돼요. 둘 다 본인 계정과 결제 수단 등록이 필요해요.
+서버 하나가 게임 화면과 게임 서버를 함께 제공하도록 만들어 두었어요. 아래 중 하나만 하면 돼요.
+
+### 방법 0: Render 무료 (확인용 링크, 결제 수단 없이)
+
+다른 사람이 폰이나 컴퓨터에서 잘 돌아가는지 확인만 할 때 좋아요. 설정은 저장소의 `render.yaml` 에 다 들어 있어요.
+
+1. <https://render.com/deploy?repo=https://github.com/yunyuni03/battle-royale-school> 을 열고 **GitHub 계정으로 가입/로그인**해요.
+2. 저장소 접근을 허용하면 `battle-royale-school` 서비스가 보여요. **Deploy Blueprint**(또는 Apply)를 눌러요.
+3. 5분쯤 기다리면 `https://battle-royale-school-xxxx.onrender.com` 같은 주소가 생겨요. 이 링크를 보내 주면 끝이에요.
+
+- 무료라서 15분 동안 아무도 안 들어오면 서버가 잠들어요. 다음 사람이 링크를 열면 **1분쯤 로딩**된 뒤 켜져요.
+- `main` 에 바뀐 내용이 합쳐질 때마다 자동으로 다시 배포돼요.
+- 결제 수단을 요구하면, 대시보드에서 **New → Web Service** 로 저장소를 고르고 Build Command `npm ci && npm run build`, Start Command `npm start`, Instance Type **Free** 로 직접 만들어도 돼요.
+
+아래 A, B는 본인 계정과 결제 수단 등록이 필요해요.
 
 ### 방법 A: Railway (가장 쉬움, 클릭만으로)
 
